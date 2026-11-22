@@ -50,6 +50,11 @@ SCENARIOS = {
         "customer": "HY39100581", "expect": "customer_side", "action": "fixed_on_call", "visit": False,
         "photo": "all_green_clean.jpg",
     },
+    "camera": {
+        "steps": ["complaint_lights", "mobile_irfan", "camera_ok", "reseated", "!approve", "thanks"],
+        "customer": "TS44661234", "expect": "device_or_fibre", "action": "field_visit", "visit": True,
+        "photo": "los_red_glare.jpg", "needs_photo": True,
+    },
     "outage": {
         "steps": ["complaint_outage", "id_lakshmi", "thanks"],
         "customer": "KL77813390", "expect": "area_outage", "action": "outage_eta", "visit": False,
@@ -242,7 +247,9 @@ async def run_call(base: str, code: str, name: str) -> dict:
         "final_verdict": final, "verdict_ok": final == sc["expect"],
         "action_ok": did[sc["action"]], "false_dispatch": (visit and not withdrawn) and not sc["visit"],
         "reply_s": [round(r, 2) for r in replies], "reply_median_s": round(statistics.median(good), 2) if good else None,
-        "alarms": alarms, "photo_sent": st["photo_sent"], "tools": st["tools"], "actions": actions,
+        "alarms": alarms, "photo_sent": st["photo_sent"],
+        "camera_read": next((e["text"] for e in st["entries"] if e["source"] == "camera"), None),
+        "photo_ok": (not sc.get("needs_photo")) or any(e["source"] == "camera" for e in st["entries"]), "tools": st["tools"], "actions": actions,
         "caller_heard": " | ".join(x.strip() for x in st["caller"] if x.strip()), "agent": st["agent"], "errors": st["errors"],
         "seconds": round(now() - st["t0"], 1),
     }
@@ -266,7 +273,7 @@ async def main() -> None:
                 r = {"scenario": n, "errors": [f"{type(e).__name__}: {e}"], "verdict_ok": False, "action_ok": False, "false_dispatch": False}
             results.append(r)
             print(f"[{i + 1}] {n:8} verdict={r.get('final_verdict')!s:16} ok={r['verdict_ok']!s:5} action={r['action_ok']!s:5} "
-                  f"false_dispatch={r['false_dispatch']!s:5} id={r.get('found_customer')} reply={r.get('reply_median_s')} "
+                  f"false_dispatch={r['false_dispatch']!s:5} id={r.get('found_customer')} photo={r.get('photo_ok')} reply={r.get('reply_median_s')} "
                   f"alarms={r.get('alarms')} err={r.get('errors')}", flush=True)
     good = [x for r in results for x in r.get("reply_s", []) if x == x]
     alarm = [a["speech_after_s"] for r in results for a in r.get("alarms", []) if a.get("speech_after_s") is not None and a["event"] != "greeting"]
@@ -276,6 +283,7 @@ async def main() -> None:
         "action_correct": sum(r["action_ok"] for r in results),
         "false_dispatches": sum(r["false_dispatch"] for r in results),
         "customer_found": sum(bool(r.get("found_customer")) for r in results),
+        "photo_ok": sum(bool(r.get("photo_ok")) for r in results),
         "reply_median_s": round(statistics.median(good), 2) if good else None,
         "reply_p90_s": round(sorted(good)[int(0.9 * (len(good) - 1))], 2) if good else None,
         "alarm_to_speech_median_s": round(statistics.median(alarm), 2) if alarm else None,

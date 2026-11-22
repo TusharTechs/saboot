@@ -94,5 +94,21 @@
     "seconds": 1.5,
     "heard": "Theek hai, shukriya.",
     "attempts": 1
+  },
+  "complaint_lights": {
+    "voice": "Puck",
+    "text": "Internet nahi chal raha. Router pe kuch lights jal rahi hain, mujhe samajh nahi aa raha kaunsi.",
+    "rate": 24000,
+    "seconds": 4.9,
+    "heard": "Internet nahi chal raha. Router pe kuch lights jal rahi hain, mujhe samajh nahi aa raha kaunsi.",
+    "attempts": 1
+  },
+  "camera_ok": {
+    "voice": "Puck",
+    "text": "Haan, camera router ki taraf kar diya hai.",
+    "rate": 24000,
+    "seconds": 2.6,
+    "heard": "Ahan, camera router ki taraf kar diya hai.",
+    "attempts": 1
   }
 }

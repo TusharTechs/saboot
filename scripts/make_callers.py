@@ -1,10 +1,11 @@
 """Synthesize Hinglish caller turns with Gemini TTS for live tests and the eval.
 
-    .venv/bin/python scripts/make_callers.py
+    .venv/bin/python scripts/make_callers.py [clip_id ...]
 Writes eval/callers/<id>.wav (24 kHz mono PCM16) and eval/callers/turns.json.
 """
 import json
 import os
+import sys
 import wave
 from pathlib import Path
 
@@ -33,14 +34,19 @@ TURNS = {
     "complaint_outage": ("Charon", "Kal raat se internet band hai, poore building mein."),
     "id_lakshmi": ("Charon", "Customer ID K L, seven seven eight one, three three nine zero."),
     "thanks": ("Puck", "Theek hai, shukriya."),
+    "complaint_lights": ("Puck", "Internet nahi chal raha. Router pe kuch lights jal rahi hain, mujhe samajh nahi aa raha kaunsi."),
+    "camera_ok": ("Puck", "Haan, camera router ki taraf kar diya hai."),
 }
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     client = genai.Client(vertexai=True, project=os.environ.get("GOOGLE_CLOUD_PROJECT"), location=os.environ.get("TTS_LOCATION", "global"))
-    meta = {}
+    only = set(sys.argv[1:])  # regenerate just these clips
+    meta = json.loads((OUT / "turns.json").read_text()) if only and (OUT / "turns.json").exists() else {}
     for tid, (voice, text) in TURNS.items():
+        if only and tid not in only:
+            continue
         for attempt in range(4):
             r = client.models.generate_content(
                 model=MODEL,
