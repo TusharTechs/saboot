@@ -3,72 +3,96 @@
     "voice": "Kore",
     "text": "Mera internet kal raat se band hai, technician bhejo please.",
     "rate": 24000,
-    "seconds": 19.7
+    "seconds": 3.7,
+    "heard": "Mera internet kal raat se band hai. Technician bhejo please.",
+    "attempts": 1
   },
   "id_reddy": {
     "voice": "Kore",
-    "text": "Haan, customer ID hai H... Y... two zero four eight... one seven three three.",
+    "text": "Haan, customer ID hai H Y two zero four eight one seven three three.",
     "rate": 24000,
-    "seconds": 21.8
+    "seconds": 8.3,
+    "heard": "Haan customer ID hai H Y 2 0 4 8 1 7 3 3",
+    "attempts": 1
   },
   "yes_reactivate": {
     "voice": "Kore",
     "text": "Achha, payment fail ho gaya tha? Theek hai, haan, reactivate kar do.",
     "rate": 24000,
-    "seconds": 22.2
+    "seconds": 6.0,
+    "heard": "Achha, payment fail ho gaya tha? Theek hai, haan reactivate kar do.",
+    "attempts": 1
   },
   "complaint_los": {
     "voice": "Puck",
     "text": "Internet bilkul nahi chal raha, router pe LOS laal ho rahi hai.",
     "rate": 24000,
-    "seconds": 17.8
+    "seconds": 4.0,
+    "heard": "Internet bilkul nahi chal raha. Router pe LOS laal ho rahi hai.",
+    "attempts": 1
   },
   "mobile_irfan": {
     "voice": "Puck",
-    "text": "Mera mobile number hai six three zero four... two two nine one... eight eight.",
+    "text": "Mera mobile number hai six three zero four two two nine one eight eight.",
     "rate": 24000,
-    "seconds": 19.4
+    "seconds": 8.5,
+    "heard": "Mera mobile number hai 6304229188",
+    "attempts": 1
   },
   "complaint_slow": {
     "voice": "Aoede",
     "text": "Internet chal raha hai par kabhi kabhi bahut slow ho jata hai.",
     "rate": 24000,
-    "seconds": 17.7
+    "seconds": 3.9,
+    "heard": "internet chal raha hai par kabhi kabhi bahut slow ho jata hai",
+    "attempts": 1
   },
   "id_sravani": {
     "voice": "Aoede",
     "text": "Customer ID H Y, three nine one zero, zero five eight one.",
     "rate": 24000,
-    "seconds": 20.4
+    "seconds": 6.9,
+    "heard": "Customer ID HY 3910 0581",
+    "attempts": 1
   },
   "reseated": {
     "voice": "Aoede",
     "text": "Haan, green cable dheeli thi, maine wapas laga di.",
     "rate": 24000,
-    "seconds": 16.7
+    "seconds": 3.2,
+    "heard": "haan green cable dhili thi maine wapas laga di",
+    "attempts": 1
   },
   "works_now": {
     "voice": "Aoede",
     "text": "Haan, ab chal raha hai. Thank you.",
     "rate": 24000,
-    "seconds": 17.2
+    "seconds": 2.6,
+    "heard": "Ha, ab chal raha hai. Thank you.",
+    "attempts": 1
   },
   "complaint_outage": {
     "voice": "Charon",
     "text": "Kal raat se internet band hai, poore building mein.",
     "rate": 24000,
-    "seconds": 17.0
+    "seconds": 3.6,
+    "heard": "Kal raat se internet band hai. Poore building me.",
+    "attempts": 1
   },
   "id_lakshmi": {
     "voice": "Charon",
     "text": "Customer ID K L, seven seven eight one, three three nine zero.",
     "rate": 24000,
-    "seconds": 22.6
+    "seconds": 7.2,
+    "heard": "customer ID KL 7 7 8 1 3 3 9 0",
+    "attempts": 1
   },
   "thanks": {
     "voice": "Puck",
     "text": "Theek hai, shukriya.",
     "rate": 24000,
-    "seconds": 14.8
+    "seconds": 1.5,
+    "heard": "Theek hai, shukriya.",
+    "attempts": 1
   }
 }

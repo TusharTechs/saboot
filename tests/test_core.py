@@ -73,3 +73,38 @@ def test_watchers_hear_the_alarm():
 
 def test_find_customer_by_mobile():
     assert isp.find_customer(mobile="+91 98490 11327")["id"] == "HY20481733"
+
+
+def test_tools_use_verified_customer_not_model_typed_id():
+    import asyncio
+    from saboot import call, ledger
+
+    sent = []
+
+    async def send(ev):
+        sent.append(ev)
+
+    async def audio(_):
+        pass
+
+    async def run():
+        c = call.Call(send, audio)
+        c.case_id = ledger.open_case()
+        early = await c.run_tool("check_account", {"customer_id": "HY20481733"}, "1")
+        assert early["ok"] is False  # not verified yet
+        await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "2")
+        acc = await c.run_tool("check_account", {"customer_id": "HY2041733"}, "3")  # digit dropped
+        assert acc["status"] == "suspended"
+
+    asyncio.run(run())
+
+
+def test_markers_split_across_transcript_chunks_are_dropped():
+    from saboot.call import clean_transcript
+
+    class C:
+        pass
+
+    c = C()
+    out = "".join(clean_transcript(c, x) for x in ["Theek hai. <no", " speech>", " Aur {pa", "use} batao."])
+    assert out == "Theek hai.  Aur  batao."

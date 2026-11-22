@@ -6,12 +6,17 @@ Scenarios: billing, unplug, fibre, outage. Prints the agent's words, tool calls 
 import asyncio
 import json
 import sys
+import os
 import time
+import urllib.request
 
 import websockets
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "ws://localhost:8090"
 SCENARIO = sys.argv[2] if len(sys.argv) > 2 else "billing"
+CODE = os.environ.get("DEMO_CODE", "")
+HTTP = BASE.replace("ws://", "http://").replace("wss://", "https://")
+HEAD = {"Content-Type": "application/json", "x-demo-code": CODE}
 
 TURNS = {
     "billing": ["Mera internet kal se band hai, technician bhejo.", "Customer ID H Y 2 0 4 8 1 7 3 3.", "Haan, maine UPI se pay kiya tha. Theek hai, reactivate kar do."],
@@ -23,7 +28,7 @@ TURNS = {
 
 
 async def main() -> None:
-    async with websockets.connect(f"{BASE}/ws/call", max_size=None) as ws:
+    async with websockets.connect(f"{BASE}/ws/call?code={CODE}", max_size=None) as ws:
         t0 = time.monotonic()
         audio = 0
         turns = list(TURNS[SCENARIO])
@@ -52,12 +57,13 @@ async def main() -> None:
 
         r = asyncio.create_task(reader())
         await asyncio.sleep(6)
-        import urllib.request
 
         def post(path, body=None):
-            http = BASE.replace("ws://", "http://").replace("wss://", "https://")
-            req = urllib.request.Request(http + path, data=json.dumps(body or {}).encode(), method="POST", headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(HTTP + path, data=json.dumps(body or {}).encode(), method="POST", headers=HEAD)
             return urllib.request.urlopen(req).read()
+
+        def get(path):
+            return urllib.request.urlopen(urllib.request.Request(HTTP + path, headers=HEAD)).read()
 
         for turn in turns:
             if turn.startswith("!"):
@@ -67,7 +73,7 @@ async def main() -> None:
                     post(f"/api/sim/HY39100581/{cmd}")
                 elif cmd == "approve":
                     for _ in range(40):  # wait for the agent to ask the dispatcher
-                        cases = json.loads(urllib.request.urlopen(BASE.replace("ws://", "http://") + "/api/cases").read())
+                        cases = json.loads(get("/api/cases"))
                         waiting = [c for c in cases if c.get("status") == "awaiting_approval" and c.get("live")]
                         if waiting:
                             print(f"{time.monotonic() - t0:5.1f}s ** dispatcher approves {waiting[0]['id']}")

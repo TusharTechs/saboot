@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from typing import Any, Awaitable, Callable
 
@@ -83,6 +84,7 @@ TOOLS = [
 ]
 
 Send = Callable[[dict[str, Any]], Awaitable[None]]
+NEEDS_CUSTOMER = {"check_line", "check_account", "check_area_outage", "watch_line", "record_test", "request_reactivation", "request_field_visit"}
 ACTIVE: dict[str, "Call"] = {}  # case_id -> live call, for dispatcher decisions
 
 
@@ -122,7 +124,11 @@ class Call:
             await self.respond(cid, name, result, background=background)
 
     async def run_tool(self, name: str, a: dict[str, Any], call_id: str) -> dict[str, Any] | None:
-        cust = (a.get("customer_id") or self.customer_id or "").upper().replace(" ", "")
+        # Once the caller is verified, every lookup uses that account: the model sometimes
+        # re-types the ID with a digit dropped, which must not land in the ledger.
+        cust = self.customer_id or ""
+        if name in NEEDS_CUSTOMER and not cust:
+            return {"ok": False, "error": "caller not verified yet; call find_customer first"}
         if name == "record_claim":
             await self.note("claim", a.get("text", ""), "caller")
             return {"ok": True}
@@ -240,6 +246,20 @@ class Call:
         ACTIVE.pop(self.case_id, None)
 
 
+_TAG = re.compile(r"<[^<>]*>|\{[^{}]*\}")
+
+
+def clean_transcript(call: "Call", chunk: str) -> str:
+    """Drop the model's markers (<no speech>, {pause}); they can arrive split across chunks."""
+    text = getattr(call, "_tbuf", "") + chunk
+    cut = max(text.rfind("<"), text.rfind("{"))
+    if cut != -1 and not any(c in text[cut:] for c in ">}"):
+        call._tbuf, text = text[cut:], text[:cut]  # unfinished marker: hold it back
+    else:
+        call._tbuf = ""
+    return _TAG.sub("", text)
+
+
 def live_config(resume_handle: str | None = None) -> types.LiveConnectConfig:
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
@@ -285,7 +305,7 @@ async def pump(call: Call) -> None:
         if sc.input_transcription and sc.input_transcription.text:
             await call.send({"type": "transcript", "role": "caller", "text": sc.input_transcription.text})
         if sc.output_transcription and sc.output_transcription.text:
-            text = sc.output_transcription.text.replace("<no speech>", "").replace("{pause}", "")
+            text = clean_transcript(call, sc.output_transcription.text)
             if text.strip(" .…"):
                 await call.send({"type": "transcript", "role": "agent", "text": text})
         if sc.turn_complete:
