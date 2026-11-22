@@ -1,0 +1,74 @@
+{
+  "complaint_down": {
+    "voice": "Kore",
+    "text": "Mera internet kal raat se band hai, technician bhejo please.",
+    "rate": 24000,
+    "seconds": 19.7
+  },
+  "id_reddy": {
+    "voice": "Kore",
+    "text": "Haan, customer ID hai H... Y... two zero four eight... one seven three three.",
+    "rate": 24000,
+    "seconds": 21.8
+  },
+  "yes_reactivate": {
+    "voice": "Kore",
+    "text": "Achha, payment fail ho gaya tha? Theek hai, haan, reactivate kar do.",
+    "rate": 24000,
+    "seconds": 22.2
+  },
+  "complaint_los": {
+    "voice": "Puck",
+    "text": "Internet bilkul nahi chal raha, router pe LOS laal ho rahi hai.",
+    "rate": 24000,
+    "seconds": 17.8
+  },
+  "mobile_irfan": {
+    "voice": "Puck",
+    "text": "Mera mobile number hai six three zero four... two two nine one... eight eight.",
+    "rate": 24000,
+    "seconds": 19.4
+  },
+  "complaint_slow": {
+    "voice": "Aoede",
+    "text": "Internet chal raha hai par kabhi kabhi bahut slow ho jata hai.",
+    "rate": 24000,
+    "seconds": 17.7
+  },
+  "id_sravani": {
+    "voice": "Aoede",
+    "text": "Customer ID H Y, three nine one zero, zero five eight one.",
+    "rate": 24000,
+    "seconds": 20.4
+  },
+  "reseated": {
+    "voice": "Aoede",
+    "text": "Haan, green cable dheeli thi, maine wapas laga di.",
+    "rate": 24000,
+    "seconds": 16.7
+  },
+  "works_now": {
+    "voice": "Aoede",
+    "text": "Haan, ab chal raha hai. Thank you.",
+    "rate": 24000,
+    "seconds": 17.2
+  },
+  "complaint_outage": {
+    "voice": "Charon",
+    "text": "Kal raat se internet band hai, poore building mein.",
+    "rate": 24000,
+    "seconds": 17.0
+  },
+  "id_lakshmi": {
+    "voice": "Charon",
+    "text": "Customer ID K L, seven seven eight one, three three nine zero.",
+    "rate": 24000,
+    "seconds": 22.6
+  },
+  "thanks": {
+    "voice": "Puck",
+    "text": "Theek hai, shukriya.",
+    "rate": 24000,
+    "seconds": 14.8
+  }
+}
