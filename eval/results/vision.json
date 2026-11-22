@@ -1,0 +1,347 @@
+{
+  "model": "gemini-3.8-flash",
+  "images": 12,
+  "all_lights_correct": 11,
+  "light_accuracy": 0.938,
+  "by_variant": {
+    "clean": 4,
+    "glare": 3,
+    "blur": 4
+  },
+  "median_ms": 3566,
+  "rows": [
+    {
+      "image": "all_green_clean.jpg",
+      "variant": "clean",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on",
+        "confidence": 0.99,
+        "notes": "All requested indicators are clearly visible: POWER, PON, and INTERNET are on (green), and LOS is off.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3566
+    },
+    {
+      "image": "all_green_glare.jpg",
+      "variant": "glare",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on",
+        "confidence": 0.98,
+        "notes": "All lights are clearly visible: POWER, PON, and INTERNET are on (green), LOS is off, LAN is also on (green).",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3376
+    },
+    {
+      "image": "all_green_blur.jpg",
+      "variant": "blur",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on",
+        "confidence": 0.95,
+        "notes": "POWER, PON, INTERNET, and LAN LEDs are all illuminated green; LOS is off.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 2647
+    },
+    {
+      "image": "los_red_clean.jpg",
+      "variant": "clean",
+      "truth": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off",
+        "confidence": 0.99,
+        "notes": "Power and LAN LEDs are green; LOS is red indicating optical signal loss; PON and INTERNET are off.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3595
+    },
+    {
+      "image": "los_red_glare.jpg",
+      "variant": "glare",
+      "truth": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off",
+        "confidence": 0.95,
+        "notes": "POWER and LAN LEDs are illuminated green, LOS is lit red, while PON and INTERNET are off.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 2356
+    },
+    {
+      "image": "los_red_blur.jpg",
+      "variant": "blur",
+      "truth": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "off",
+        "los": "red",
+        "internet": "off",
+        "confidence": 0.7,
+        "notes": "Power and LAN are green, PON is off, LOS is red, Internet is off. (quick reading; confirm with the caller)",
+        "source": "gemini-3.5-flash-lite"
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 18461
+    },
+    {
+      "image": "no_internet_clean.jpg",
+      "variant": "clean",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off",
+        "confidence": 0.7,
+        "notes": "Power, PON and LAN are green/on, LOS and Internet are off. (quick reading; confirm with the caller)",
+        "source": "gemini-3.5-flash-lite"
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 6002
+    },
+    {
+      "image": "no_internet_glare.jpg",
+      "variant": "glare",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off",
+        "confidence": 0.95,
+        "notes": "POWER, PON, and LAN LEDs are illuminated green. LOS and INTERNET LEDs appear off.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 4719
+    },
+    {
+      "image": "no_internet_blur.jpg",
+      "variant": "blur",
+      "truth": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "off",
+        "confidence": 0.95,
+        "notes": "POWER and PON are illuminated green. LOS and INTERNET appear off (unlit). LAN is illuminated green.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3123
+    },
+    {
+      "image": "powered_off_clean.jpg",
+      "variant": "clean",
+      "truth": {
+        "power": "off",
+        "pon": "off",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "off",
+        "pon": "off",
+        "los": "off",
+        "internet": "off",
+        "confidence": 0.95,
+        "notes": "All status indicators appear completely unlit, indicating the device is powered off or not receiving power.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3120
+    },
+    {
+      "image": "powered_off_glare.jpg",
+      "variant": "glare",
+      "truth": {
+        "power": "off",
+        "pon": "off",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "on",
+        "pon": "on",
+        "los": "off",
+        "internet": "on",
+        "confidence": 0.7,
+        "notes": "The power, PON, LOS, and Internet LEDs are clearly visible and indicate a healthy connection status. (quick reading; confirm with the caller)",
+        "source": "gemini-3.5-flash-lite"
+      },
+      "correct": {
+        "power": false,
+        "pon": false,
+        "los": true,
+        "internet": false
+      },
+      "all_correct": false,
+      "ms": 6000
+    },
+    {
+      "image": "powered_off_blur.jpg",
+      "variant": "blur",
+      "truth": {
+        "power": "off",
+        "pon": "off",
+        "los": "off",
+        "internet": "off"
+      },
+      "got": {
+        "power": "off",
+        "pon": "off",
+        "los": "off",
+        "internet": "off",
+        "confidence": 0.95,
+        "notes": "All indicator LEDs appear dark/unlit.",
+        "source": "gemini-3.8-flash",
+        "readers_agree": true
+      },
+      "correct": {
+        "power": true,
+        "pon": true,
+        "los": true,
+        "internet": true
+      },
+      "all_correct": true,
+      "ms": 3430
+    }
+  ]
+}

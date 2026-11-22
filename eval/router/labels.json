@@ -1,0 +1,86 @@
+{
+  "all_green_clean.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "on",
+    "variant": "clean"
+  },
+  "all_green_glare.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "on",
+    "variant": "glare"
+  },
+  "all_green_blur.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "on",
+    "variant": "blur"
+  },
+  "los_red_clean.jpg": {
+    "power": "on",
+    "pon": "off",
+    "los": "red",
+    "internet": "off",
+    "variant": "clean"
+  },
+  "los_red_glare.jpg": {
+    "power": "on",
+    "pon": "off",
+    "los": "red",
+    "internet": "off",
+    "variant": "glare"
+  },
+  "los_red_blur.jpg": {
+    "power": "on",
+    "pon": "off",
+    "los": "red",
+    "internet": "off",
+    "variant": "blur"
+  },
+  "no_internet_clean.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "off",
+    "variant": "clean"
+  },
+  "no_internet_glare.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "off",
+    "variant": "glare"
+  },
+  "no_internet_blur.jpg": {
+    "power": "on",
+    "pon": "on",
+    "los": "off",
+    "internet": "off",
+    "variant": "blur"
+  },
+  "powered_off_clean.jpg": {
+    "power": "off",
+    "pon": "off",
+    "los": "off",
+    "internet": "off",
+    "variant": "clean"
+  },
+  "powered_off_glare.jpg": {
+    "power": "off",
+    "pon": "off",
+    "los": "off",
+    "internet": "off",
+    "variant": "glare"
+  },
+  "powered_off_blur.jpg": {
+    "power": "off",
+    "pon": "off",
+    "los": "off",
+    "internet": "off",
+    "variant": "blur"
+  }
+}
