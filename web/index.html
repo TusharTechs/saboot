@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saboot · LineOne Fibre support</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">स</span>
+        <div>
+          <h1>Saboot</h1>
+          <p>Evidence before engineers · LineOne Fibre support on Gemini Live</p>
+        </div>
+      </div>
+      <a class="link" href="/dispatcher" target="_blank" rel="noopener">Dispatcher console ↗</a>
+    </header>
+
+    <main class="layout">
+      <section class="panel call">
+        <button id="call" class="call-btn" type="button"><span class="dot"></span><span id="call-label">Call support</span></button>
+        <p id="status" class="status">Talk in Hindi, English or Hinglish. Have your customer ID or registered mobile ready.</p>
+        <div class="meters">
+          <div><span>Reply time</span><strong id="latency">–</strong></div>
+          <div><span>Case</span><strong id="case">–</strong></div>
+        </div>
+
+        <div id="camera" class="camera" hidden>
+          <p id="camera-reason" class="camera-reason">Point the camera at your router's lights.</p>
+          <video id="video" playsinline muted></video>
+          <div class="camera-actions">
+            <button id="snap" type="button" class="primary">Send photo</button>
+            <label class="ghost-btn">Upload instead<input id="upload" type="file" accept="image/*" hidden /></label>
+          </div>
+        </div>
+        <p id="photo-status" class="photo-status" hidden></p>
+
+        <ol id="transcript" class="transcript" aria-live="polite"></ol>
+
+        <details class="demo">
+          <summary>Demo controls</summary>
+          <p>Simulate the network side (mock OLT) for the identified customer.</p>
+          <div class="demo-row">
+            <button type="button" data-sim="unplug">Fibre unplugged</button>
+            <button type="button" data-sim="replug">Fibre back</button>
+            <button type="button" id="reset">Reset demo data</button>
+          </div>
+          <p class="hint">Demo customers: HY20481733 (bill pending) · HY39100581 (unplug test) · TS44661234 (weak fibre) · KL77813390 (area outage)</p>
+        </details>
+      </section>
+
+      <section class="panel ledger-panel">
+        <div class="ledger-head">
+          <h2>Evidence ledger</h2>
+          <span id="customer" class="customer"></span>
+        </div>
+        <p class="ledger-sub">What the caller claimed, what the systems and camera showed, what was tested, and the verdict.</p>
+        <ol id="ledger" class="ledger"></ol>
+      </section>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

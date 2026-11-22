@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saboot · Dispatcher</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">स</span>
+        <div>
+          <h1>Dispatcher console</h1>
+          <p>No technician leaves without evidence and your approval.</p>
+        </div>
+      </div>
+    </header>
+    <main class="layout" style="grid-template-columns: 1fr">
+      <section class="panel">
+        <h2>Cases</h2>
+        <div id="cases" class="cases"><p class="empty">Loading…</p></div>
+      </section>
+    </main>
+    <script>
+      const code = (() => { try { const u = new URLSearchParams(location.search).get("code"); if (u) localStorage.setItem("saboot-code", u); return u || localStorage.getItem("saboot-code") || ""; } catch { return ""; } })();
+      const open = new Set();
+      async function load() {
+        const r = await fetch("/api/cases", { headers: { "x-demo-code": code } });
+        if (!r.ok) { document.getElementById("cases").innerHTML = '<p class="empty">Add ?code=… to the link to see cases.</p>'; return; }
+        render(await r.json());
+      }
+      function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+      function render(cases) {
+        const root = document.getElementById("cases");
+        if (!cases.length) { root.replaceChildren(el("p", "empty", "No cases yet.")); return; }
+        const focus = document.activeElement && document.activeElement.id;
+        root.replaceChildren(...cases.map((c) => {
+          const card = el("article", "case" + (c.status === "awaiting_approval" ? " awaiting" : ""));
+          const head = el("div", "case-head");
+          head.append(el("strong", "", c.id), el("span", "", `${c.customer_id || "unidentified"}${c.live ? " · on call now" : ""}`), el("span", `pill ${c.status}`, (c.status || "").replace("_", " ")));
+          card.append(head);
+          if (c.verdict) card.append(el("div", "", `Verdict: ${c.verdict.fault_class.replaceAll("_", " ")} (${c.verdict.confidence}) · ${c.verdict.next_step}`));
+          if (c.dispatch) card.append(el("div", "", `Visit request: ${c.dispatch.summary}`));
+          const details = el("details");
+          details.open = open.has(c.id) || c.status === "awaiting_approval";
+          details.addEventListener("toggle", () => details.open ? open.add(c.id) : open.delete(c.id));
+          details.append(el("summary", "", `Evidence ledger (${(c.entries || []).length})`));
+          const ol = el("ol", "ledger");
+          for (const e of c.entries || []) {
+            const li = el("li", e.kind === "verdict" ? "verdict" : "");
+            const body = el("div");
+            body.append(el("div", "txt", e.text), el("div", "src", `${e.source || ""} · ${new Date(e.t).toLocaleTimeString()}`));
+            li.append(el("span", `kind k-${e.kind}`, e.kind), body);
+            ol.append(li);
+          }
+          details.append(ol);
+          card.append(details);
+          if (c.status === "awaiting_approval") {
+            const row = el("div", "decide");
+            const note = el("input"); note.id = `note-${c.id}`; note.placeholder = "Note for the agent (optional)";
+            const yes = el("button", "primary", "Approve visit"), no = el("button", "decline", "Decline");
+            const send = async (approved) => { await fetch(`/api/cases/${c.id}/decision`, { method: "POST", headers: { "Content-Type": "application/json", "x-demo-code": code }, body: JSON.stringify({ approved, note: note.value }) }); load(); };
+            yes.onclick = () => send(true); no.onclick = () => send(false);
+            row.append(note, yes, no);
+            card.append(row);
+          }
+          return card;
+        }));
+        if (focus) document.getElementById(focus)?.focus();
+      }
+      load();
+      setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") load(); }, 2500);
+    </script>
+  </body>
+</html>
