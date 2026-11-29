@@ -93,6 +93,8 @@ function onEvent(ev) {
     case "photo_request": openCamera(ev.reason); break;
     case "photo_status": showPhotoStatus("Reading the router lights…"); break;
     case "dispatch_requested": setStatus("Waiting for a dispatcher to approve the technician visit…"); break;
+    case "handoff": setStatus("Handed to a LineOne specialist with the full case."); break;
+    case "language": $("language").textContent = ev.language; break;
     case "notice": setStatus(ev.text); break;
     case "error": setStatus(ev.text); break;
   }
@@ -128,6 +130,21 @@ function addLedger(e) {
   src.className = "src";
   src.textContent = `${e.source || ""} · ${new Date(e.t).toLocaleTimeString()}`;
   body.append(txt, src);
+  if (e.kind === "policy" && e.data?.passages?.length) {
+    const more = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = `Sources (${e.data.backend})`;
+    more.append(sum);
+    for (const p of e.data.passages) {
+      const q = document.createElement("p");
+      q.className = "cite";
+      const b = document.createElement("strong");
+      b.textContent = `${p.cite} · ${p.title}`;
+      q.append(b, document.createTextNode(" " + p.text.slice(0, 220) + (p.text.length > 220 ? "…" : "")));
+      more.append(q);
+    }
+    body.append(more);
+  }
   li.append(kind, body);
   $("ledger").append(li);
   li.scrollIntoView({ block: "end" });
@@ -202,6 +219,7 @@ function resetUi() {
   $("ledger").replaceChildren();
   $("customer").textContent = "";
   $("latency").textContent = "–";
+  $("language").textContent = "–";
   $("photo-status").hidden = true;
   agentLi = callerLi = null;
   customerId = null;

@@ -38,12 +38,14 @@
         if (!cases.length) { root.replaceChildren(el("p", "empty", "No cases yet.")); return; }
         const focus = document.activeElement && document.activeElement.id;
         root.replaceChildren(...cases.map((c) => {
-          const card = el("article", "case" + (c.status === "awaiting_approval" ? " awaiting" : ""));
+          const card = el("article", "case" + (c.status === "awaiting_approval" || c.status === "handoff" ? " awaiting" : ""));
           const head = el("div", "case-head");
           head.append(el("strong", "", c.id), el("span", "", `${c.customer_id || "unidentified"}${c.live ? " · on call now" : ""}`), el("span", `pill ${c.status}`, (c.status || "").replace("_", " ")));
           card.append(head);
           if (c.verdict) card.append(el("div", "", `Verdict: ${c.verdict.fault_class.replaceAll("_", " ")} (${c.verdict.confidence}) · ${c.verdict.next_step}`));
           if (c.dispatch) card.append(el("div", "", `Visit request: ${c.dispatch.summary}`));
+          if (c.handoff) card.append(el("div", "handoff", `Needs a person (${c.handoff.reason.replaceAll("_", " ")}${c.handoff.mood ? ", caller " + c.handoff.mood : ""}): ${c.handoff.summary}`));
+          if (c.language) card.append(el("div", "src", `Language: ${c.language}`));
           const details = el("details");
           details.open = open.has(c.id) || c.status === "awaiting_approval";
           details.addEventListener("toggle", () => details.open ? open.add(c.id) : open.delete(c.id));

@@ -136,5 +136,21 @@ def reactivation_request(customer_id: str) -> dict[str, Any]:
     return {"ok": True, "message": "service restores automatically within 15 minutes of the ₹ payment"}
 
 
+def cancel_reactivation(customer_id: str) -> dict[str, Any]:
+    """Undo a reactivation request raised on this call (SOP-03 §4)."""
+    store().update("accounts", customer_id, {"reactivation": {"cancelled": now()}})
+    return {"ok": True}
+
+
+def sim_payment(customer_id: str) -> dict[str, Any]:
+    """The caller pays in their UPI app during the call: billing shows it as processing until it settles (SOP-03 §2)."""
+    acc = account(customer_id)
+    amount = acc.get("due_inr") or (acc.get("last_payment") or {}).get("amount_inr")
+    payment = {"status": "processing", "amount_inr": amount, "date": now()[:10], "method": "UPI", "received": now()}
+    store().update("accounts", customer_id, {"last_payment": payment})
+    return {"ok": True, "last_payment": payment}
+
+
 # allow `asyncio.run(sim_unplug(...))` from scripts
-__all__ = ["seed", "find_customer", "line_status", "area_outage", "account", "watch", "sim_unplug", "sim_replug", "reactivation_request", "asyncio"]
+__all__ = ["seed", "find_customer", "line_status", "area_outage", "account", "watch", "sim_unplug", "sim_replug",
+           "reactivation_request", "cancel_reactivation", "sim_payment", "asyncio"]

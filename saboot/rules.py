@@ -63,6 +63,13 @@ def classify(ev: dict[str, Any]) -> dict[str, Any]:
     if bill and bill.get("status") == "suspended":
         reasons.append("account suspended")
         lp = bill.get("last_payment") or {}
+        if lp.get("status") == "processing":
+            reasons += [f"payment of ₹{lp.get('amount_inr')} received today and still processing"]
+            if net.get("port") == "up":
+                reasons.append("line is up with normal light")
+            return {"fault_class": "account_billing", "confidence": "high", "reasons": reasons,
+                    "next_step": "Tell the caller the payment has reached LineOne and is processing; service restores automatically within 30 minutes of settlement (SOP-03 §2). No new payment, no visit.",
+                    "needs_human": False}
         if lp.get("status") == "failed":
             reasons.append(f"last payment of ₹{lp.get('amount_inr')} on {lp.get('date')} failed")
         if net.get("port") == "up":

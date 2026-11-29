@@ -10,7 +10,7 @@ from typing import Any, Literal
 from .isp import now
 from .store import store
 
-Kind = Literal["claim", "observation", "hypothesis", "test", "verdict", "action"]
+Kind = Literal["claim", "observation", "policy", "hypothesis", "test", "verdict", "action"]  # policy = cited company knowledge
 
 
 def open_case(customer_id: str | None = None) -> str:

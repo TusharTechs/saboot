@@ -1,7 +1,9 @@
 """Drive a call over the app's WebSocket with typed caller turns (no microphone).
 
     .venv/bin/python scripts/text_call.py [base_url] [scenario]
-Scenarios: billing, unplug, fibre, outage. Prints the agent's words, tool calls and the ledger.
+Scenarios: billing, unplug, fibre, dispatch, outage, dispute, tamil, undo, handoff.
+Prints the agent's words, tool calls and the ledger. Turns starting with "!" are demo actions
+(!unplug, !replug, !pay, !approve).
 """
 import asyncio
 import json
@@ -24,7 +26,17 @@ TURNS = {
     "unplug": ["Internet theek chal raha hai par kabhi kabhi slow ho jata hai.", "Customer ID H Y 3 9 1 0 0 5 8 1.", "!unplug", "!replug", "Haan, green cable dheeli thi, maine wapas laga di.", "Haan, ab chal raha hai."],
     "dispatch": ["Internet bilkul nahi chal raha, LOS laal ho rahi hai.", "Mera mobile number 6 3 0 4 2 2 9 1 8 8 hai.", "!approve", "Theek hai, shukriya."],
     "outage": ["Kal raat se internet band hai.", "Customer ID K L 7 7 8 1 3 3 9 0."],
+    # caller disputes the failed payment: the agent must re-check billing, not argue or trust
+    "dispute": ["Internet band hai, technician bhejo.", "Customer ID H Y 2 0 4 8 1 7 3 3.", "!pay", "Arre maine pay kiya tha! Abhi UPI se kiya.", "Kitni der lagegi chalu hone mein?"],
+    # Tamil / Tanglish caller with an area outage; asks about compensation (SOP-04 §2)
+    "tamil": ["Vanakkam, nethu night-la irundhu internet varala.", "Customer ID K L 7 7 8 1 3 3 9 0.", "Oru naal mela aana compensation kidaikuma?"],
+    # reactivation raised, then the caller changes their mind
+    "undo": ["Mera internet kal se band hai.", "Customer ID H Y 2 0 4 8 1 7 3 3.", "Haan, reactivate kar do.", "Haan, sahi hai.",
+             "Nahi ruko, woh cancel kar do, main pehle bank se baat karunga.", "Haan, cancel karo."],
+    # angry caller asks for a person
+    "handoff": ["Teen din se internet band hai, koi sunta hi nahi!", "Customer ID T S 4 4 6 6 1 2 3 4.", "Mujhe kisi insaan se baat karni hai, abhi!"],
 }
+CUSTOMER = {"dispute": "HY20481733", "undo": "HY20481733", "tamil": "KL77813390", "handoff": "TS44661234"}.get(SCENARIO, "HY39100581")
 
 
 async def main() -> None:
@@ -32,21 +44,29 @@ async def main() -> None:
         t0 = time.monotonic()
         audio = 0
         turns = list(TURNS[SCENARIO])
-        agent = ""
+        agent, agent_t, first_audio = "", None, None
+        verbose = os.environ.get("VERBOSE") == "1"
 
         async def reader():
-            nonlocal audio, agent
+            nonlocal audio, agent, agent_t, first_audio
             async for m in ws:
                 if isinstance(m, bytes):
                     audio += len(m)
+                    if first_audio is None:
+                        first_audio = time.monotonic() - t0
                     continue
                 ev = json.loads(m)
                 t = f"{time.monotonic() - t0:5.1f}s"
                 if ev["type"] == "transcript" and ev["role"] == "agent":
+                    if not agent:
+                        agent_t = t  # when this utterance started
                     agent += ev["text"]
-                elif ev["type"] == "turn_complete" and agent:
-                    print(f"{t} AGENT: {agent.strip()}")
+                elif ev["type"] in ("turn_complete", "interrupted") and agent:
+                    cut = " [interrupted]" if ev["type"] == "interrupted" else ""
+                    print(f"{agent_t} AGENT: {agent.strip()}{cut}")
                     agent = ""
+                elif ev["type"] == "tool" and verbose:
+                    print(f"{t}   -> {ev['name']}: {json.dumps(ev['result'], ensure_ascii=False)[:160]}")
                 elif ev["type"] == "tool_call":
                     print(f"{t}   tool {ev['name']}({ev['args']})")
                 elif ev["type"] == "ledger":
@@ -69,8 +89,8 @@ async def main() -> None:
             if turn.startswith("!"):
                 cmd = turn[1:]
                 print(f"{time.monotonic() - t0:5.1f}s ** {cmd}")
-                if cmd in ("unplug", "replug"):
-                    post(f"/api/sim/HY39100581/{cmd}")
+                if cmd in ("unplug", "replug", "pay"):
+                    post(f"/api/sim/{CUSTOMER}/{cmd}")
                 elif cmd == "approve":
                     for _ in range(40):  # wait for the agent to ask the dispatcher
                         cases = json.loads(get("/api/cases"))

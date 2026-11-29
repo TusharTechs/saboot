@@ -1,0 +1,292 @@
+"""Knowledge grounding, disputed payments, undo, and hand-off to a person."""
+import asyncio
+
+from saboot import call, isp, knowledge, ledger, rules
+from saboot.store import use_memory_store
+
+
+def setup_function():
+    use_memory_store()
+    isp.seed()
+
+
+def new_call():
+    sent = []
+
+    async def send(ev):
+        sent.append(ev)
+
+    async def audio(_):
+        pass
+
+    c = call.Call(send, audio)
+    return c, sent
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# ---------- knowledge ----------
+def test_every_document_section_is_citable():
+    secs = knowledge.sections()
+    assert len(secs) >= 25
+    cites = [s.cite for s in secs]
+    assert len(cites) == len(set(cites))
+    assert all(s.text for s in secs)
+
+
+def test_search_finds_the_policy_that_decides():
+    cases = {
+        "LOS red after reseating the patch cord, can we send a technician": "SOP-02 §1",
+        "customer says I already paid but account is suspended": "SOP-03 §2",
+        "customer is angry and wants a manager": "SOP-05 §1",
+        "can the customer look into the fibre cable end": "SAFE-01 §1",
+        "ONT-G2 fibre light red": "RM-G2",
+        "outage lasted more than a day, refund": "SOP-04 §2",
+    }
+    for q, want in cases.items():
+        got = [p["cite"] for p in knowledge.search(q)["passages"]]
+        assert any(c.startswith(want) for c in got), (q, got)
+
+
+def test_search_tool_writes_a_cited_policy_entry():
+    async def go():
+        c, sent = new_call()
+        r = await c.run_tool("search_knowledge", {"query": "payment made but not reflected"}, "1")
+        assert r["backend"] == "local" and r["passages"]
+        entry = ledger.get(c.case_id)["entries"][-1]
+        assert entry["kind"] == "policy" and "SOP-03" in entry["text"]
+        assert entry["data"]["passages"][0]["cite"]
+    run(go())
+
+
+def test_rag_engine_failure_falls_back_to_local(monkeypatch):
+    monkeypatch.setenv("KNOWLEDGE_BACKEND", "rag_engine")
+    monkeypatch.setenv("RAG_CORPUS", "projects/p/locations/us-central1/ragCorpora/1")
+
+    def boom(*_):
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(knowledge, "_rag_engine", boom)
+    r = knowledge.search("LOS red")
+    assert r["backend"].startswith("local (rag_engine failed") and r["passages"]
+
+
+# ---------- "maine pay kiya tha" ----------
+def test_payment_processing_is_billing_with_no_visit():
+    isp.sim_payment("HY20481733")
+    cid = ledger.open_case("HY20481733")
+    for src, data in (("network", isp.line_status("HY20481733")), ("billing", isp.account("HY20481733")), ("outage", isp.area_outage("HY20481733"))):
+        ledger.add(cid, "observation", src, src, data)
+    v = rules.classify(ledger.evidence(cid))
+    assert v["fault_class"] == "account_billing" and not v["needs_human"]
+    assert "SOP-03 §2" in v["next_step"] and "processing" in " ".join(v["reasons"])
+
+
+def test_recheck_after_dispute_uses_the_fresh_billing_record():
+    async def go():
+        c, _ = new_call()
+        await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "1")
+        first = await c.run_tool("check_account", {}, "2")
+        assert first["last_payment"]["status"] == "failed"
+        isp.sim_payment("HY20481733")  # caller pays in UPI, then says "maine pay kiya tha"
+        burst = await c.run_tool("check_account", {}, "2b")  # model re-fires the check before the caller speaks
+        assert burst["last_payment"]["status"] == "failed"  # served from the last result, no new ledger entry
+        c.heard_caller()
+        await c.run_tool("record_claim", {"text": "maine pay kiya tha", "mood": "frustrated"}, "3")
+        again = await c.run_tool("check_account", {}, "4")  # re-check after the caller spoke: fresh
+        assert again["last_payment"]["status"] == "processing"
+        await c.run_tool("check_line", {}, "5")
+        await c.run_tool("check_area_outage", {}, "6")
+        v = await c.run_tool("assess_case", {}, "7")
+        assert v["fault_class"] == "account_billing" and "processing" in " ".join(v["reasons"])
+    run(go())
+
+
+# ---------- read-back, then the caller's yes (enforced in code) ----------
+async def billing_call():
+    c, _ = new_call()
+    await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "1")
+    for t in ("check_line", "check_account", "check_area_outage", "assess_case"):
+        await c.run_tool(t, {}, t)
+    return c
+
+
+def test_model_cannot_confirm_for_the_caller():
+    """Live test bug: the model set caller_confirmed=true while still asking. The flag alone must not act."""
+    async def go():
+        c = await billing_call()
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "2")
+        assert r["ok"] is False and r["readback_required"]
+        again = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3")  # no caller turn in between
+        assert again["ok"] is False and "reactivation" not in isp.account("HY20481733")
+    run(go())
+
+
+def test_reactivation_after_readback_and_yes():
+    async def go():
+        c = await billing_call()
+        assert (await c.run_tool("request_reactivation", {}, "2"))["readback_required"]
+        c.heard_caller()  # caller: "haan"
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3")
+        assert r["ok"] and isp.account("HY20481733")["reactivation"]["on_payment"]
+    run(go())
+
+
+def test_no_reactivation_while_a_payment_is_processing():
+    async def go():
+        c = await billing_call()
+        isp.sim_payment("HY20481733")
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "2")
+        assert r["ok"] is False and "SOP-03 §2" in r["problem"]
+    run(go())
+
+
+def test_undo_needs_a_readback_then_cancels_the_reactivation():
+    async def go():
+        c = await billing_call()
+        await c.run_tool("request_reactivation", {}, "2")
+        c.heard_caller()
+        assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3"))["ok"]
+        first = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "4")  # caller asked, agent must read back
+        assert first["readback_required"] and first["will_undo"] == "the reactivation request"
+        c.heard_caller()  # caller: "haan, cancel karo"
+        u = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "5")
+        assert u == {"ok": True, "undone": "reactivation request"}
+        assert "cancelled" in isp.account("HY20481733")["reactivation"]
+        assert (await c.run_tool("undo_last_action", {"caller_confirmed": True}, "6"))["ok"] is False  # nothing left
+    run(go())
+
+
+def test_undo_withdraws_a_pending_field_visit():
+    async def go():
+        c, _ = new_call()
+        await c.run_tool("find_customer", {"customer_id": "TS44661234"}, "1")
+        assert await c.run_tool("request_field_visit", {"summary": "weak light"}, "2") is None  # waits for dispatcher
+        assert ledger.get(c.case_id)["status"] == "awaiting_approval"
+        assert (await c.run_tool("undo_last_action", {"caller_confirmed": True}, "3"))["readback_required"]
+        c.heard_caller()
+        u = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "4")
+        assert u["undone"] == "field visit request"
+        case = ledger.get(c.case_id)
+        assert case["status"] == "open" and case["dispatch_decision"]["cancelled"]
+        assert "dispatch" not in c.pending
+    run(go())
+
+
+# ---------- hand-off and mood ----------
+def test_two_upset_turns_prompt_a_handoff():
+    async def go():
+        c, _ = new_call()
+        assert "note" not in await c.run_tool("record_claim", {"text": "teen din se band hai", "mood": "frustrated"}, "1")
+        r = await c.run_tool("record_claim", {"text": "koi sunta hi nahi", "mood": "angry"}, "2")
+        assert "SOP-05" in r["note"]
+    run(go())
+
+
+def test_handoff_marks_the_case_for_a_person():
+    async def go():
+        c, sent = new_call()
+        r = await c.run_tool("handoff_to_human", {"reason": "caller_asked", "mood": "angry", "summary": "wants a manager"}, "1")
+        assert r["ok"]
+        case = ledger.get(c.case_id)
+        assert case["status"] == "handoff" and case["handoff"]["reason"] == "caller_asked"
+        assert any(e["type"] == "handoff" for e in sent)
+    run(go())
+
+
+def test_language_is_recorded():
+    async def go():
+        c, sent = new_call()
+        await c.run_tool("set_language", {"language": "tanglish"}, "1")
+        assert ledger.get(c.case_id)["language"] == "tanglish"
+        assert {"type": "language", "language": "tanglish"} in sent
+    run(go())
+
+
+def test_new_tools_are_declared_to_the_model():
+    names = {t.name for t in call.TOOLS}
+    assert {"search_knowledge", "undo_last_action", "handoff_to_human", "set_language"} <= names
+    assert "Tamil" in call.SYSTEM and "search_knowledge" in call.SYSTEM
+
+
+def test_compensation_question_finds_the_outage_credit_policy():
+    """Live test miss: 'compensation for downtime' found nothing; the policy says 'credit' and 'outage'."""
+    assert knowledge.search("compensation for downtime")["passages"][0]["cite"] == "SOP-04 §2"
+
+
+def test_bookkeeping_tools_do_not_make_the_agent_talk():
+    """Live test bug: the agent narrated ('waiting for the customer ID') after record_claim/set_language returned."""
+    sent = []
+
+    class FakeSession:
+        async def send_tool_response(self, function_responses):
+            sent.extend(function_responses)
+
+    class FC:
+        def __init__(self, name, args):
+            self.name, self.args, self.id = name, args, name
+
+    async def go():
+        c, _ = new_call()
+        c.session = FakeSession()
+        await c.on_tool(FC("set_language", {"language": "tamil"}))
+        await c.on_tool(FC("record_claim", {"text": "band hai", "mood": "angry"}))
+        await c.on_tool(FC("record_claim", {"text": "koi sunta nahi", "mood": "angry"}))  # upset twice: agent must act
+    run(go())
+    from google.genai import types
+    assert sent[0].scheduling == types.FunctionResponseScheduling.SILENT
+    assert sent[1].scheduling == types.FunctionResponseScheduling.SILENT
+    assert sent[2].scheduling == types.FunctionResponseScheduling.WHEN_IDLE
+
+
+def test_rules_engine_pushes_the_verdict_when_the_model_stalls(monkeypatch):
+    """Live test bug: after the three background checks the model sometimes never called assess_case and went silent."""
+    monkeypatch.setattr(call, "AUTO_ASSESS_AFTER_S", 0.01)
+    injected = []
+
+    class FakeSession:
+        async def send_tool_response(self, function_responses):
+            pass
+
+        async def send_client_content(self, turns, turn_complete):
+            injected.append(turns.parts[0].text)
+
+    async def go():
+        c, _ = new_call()
+        c.session = FakeSession()
+        await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "1")
+        for t in ("check_line", "check_account", "check_area_outage"):
+            await c.run_tool(t, {}, t)
+        await asyncio.sleep(0.1)
+        return c
+
+    c = run(go())
+    assert len(injected) == 1 and "account_billing" in injected[0] and "Tell the caller now" in injected[0]
+    assert ledger.get(c.case_id)["verdict"]["fault_class"] == "account_billing"
+
+
+def test_no_verdict_push_when_the_agent_is_already_speaking(monkeypatch):
+    monkeypatch.setattr(call, "AUTO_ASSESS_AFTER_S", 0.05)
+    injected = []
+
+    class FakeSession:
+        async def send_tool_response(self, function_responses):
+            pass
+
+        async def send_client_content(self, turns, turn_complete):
+            injected.append(turns)
+
+    async def go():
+        import time as _t
+        c, _ = new_call()
+        c.session = FakeSession()
+        await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "1")
+        for t in ("check_line", "check_account", "check_area_outage"):
+            await c.run_tool(t, {}, t)
+        c.last_agent_audio_at = _t.monotonic() + 0.01  # agent starts explaining by itself
+        await asyncio.sleep(0.2)
+
+    run(go())
+    assert injected == []

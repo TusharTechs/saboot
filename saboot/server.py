@@ -4,7 +4,7 @@
   WS   /ws/call?code=…           live call: binary PCM16 16 kHz in, binary PCM16 24 kHz out, JSON events both ways
   GET  /api/cases                recent cases with their evidence ledgers
   POST /api/cases/{id}/decision  dispatcher approves or declines a field visit
-  POST /api/sim/{customer}/{unplug|replug}   demo network events (mock OLT)
+  POST /api/sim/{customer}/{unplug|replug|pay}   demo network and billing events (mock OLT, UPI payment)
   POST /api/reset                re-seed the demo customers
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,10 @@ from .store import store
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 DEMO_CODE = os.environ.get("DEMO_CODE", "")
+logging.basicConfig(level=logging.DEBUG if os.environ.get("SABOOT_DEBUG") == "1" else logging.INFO,
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+for noisy in ("websockets", "httpx", "httpcore", "google_genai", "urllib3", "asyncio"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 
 app = FastAPI(title="Saboot")
 
@@ -86,6 +91,8 @@ async def sim(customer_id: str, event: str, request: Request) -> dict[str, Any]:
         return await isp.sim_unplug(customer_id)
     if event == "replug":
         return await isp.sim_replug(customer_id)
+    if event == "pay":  # the caller pays in their UPI app mid-call
+        return isp.sim_payment(customer_id)
     raise HTTPException(404)
 
 
@@ -131,6 +138,7 @@ async def ws_call(ws: WebSocket) -> None:
                     if ev.get("type") == "photo":
                         asyncio.create_task(call.on_photo(base64.b64decode(ev["data"])))
                     elif ev.get("type") == "text" and call.session:
+                        call.heard_caller()
                         await call.session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=ev["text"])]), turn_complete=True)
                     elif ev.get("type") == "end":
                         break

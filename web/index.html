@@ -23,9 +23,10 @@
     <main class="layout">
       <section class="panel call">
         <button id="call" class="call-btn" type="button"><span class="dot"></span><span id="call-label">Call support</span></button>
-        <p id="status" class="status">Talk in Hindi, English or Hinglish. Have your customer ID or registered mobile ready.</p>
+        <p id="status" class="status">Talk in Hinglish, Hindi, Tamil, Tanglish or English. Have your customer ID or registered mobile ready.</p>
         <div class="meters">
           <div><span>Reply time</span><strong id="latency">–</strong></div>
+          <div><span>Language</span><strong id="language">–</strong></div>
           <div><span>Case</span><strong id="case">–</strong></div>
         </div>
 
@@ -43,10 +44,11 @@
 
         <details class="demo">
           <summary>Demo controls</summary>
-          <p>Simulate the network side (mock OLT) for the identified customer.</p>
+          <p>Simulate the network and billing side (mock OLT and billing) for the identified customer.</p>
           <div class="demo-row">
             <button type="button" data-sim="unplug">Fibre unplugged</button>
             <button type="button" data-sim="replug">Fibre back</button>
+            <button type="button" data-sim="pay">Customer pays (UPI)</button>
             <button type="button" id="reset">Reset demo data</button>
           </div>
           <p class="hint">Demo customers: HY20481733 (bill pending) · HY39100581 (unplug test) · TS44661234 (weak fibre) · KL77813390 (area outage)</p>
@@ -58,7 +60,7 @@
           <h2>Evidence ledger</h2>
           <span id="customer" class="customer"></span>
         </div>
-        <p class="ledger-sub">What the caller claimed, what the systems and camera showed, what was tested, and the verdict.</p>
+        <p class="ledger-sub">What the caller claimed, what the systems and camera showed, which company policy applied, what was tested, and the verdict.</p>
         <ol id="ledger" class="ledger"></ol>
       </section>
     </main>
