@@ -7,7 +7,8 @@ kind: standard operating procedure
 A technician visit may be requested only when the evidence points to the fibre or the device:
 - optical power at the customer's port is below -27 dBm (weak light), or
 - the line stays down after the customer has reseated the patch cord (RM-G4 §3), or
-- the router shows no power with a working adapter (RM-G4 §5).
+- the router shows no power with a working adapter (RM-G4 §5), or
+- the same fault comes back within 14 days of being fixed by a reseat on an earlier call: the patch cord or connector is damaged, and repeat calls cost more than one visit.
 Never request a visit during an active area outage (SOP-04 §1) or for a suspended account (SOP-03 §1).
 
 ## §2 Approval and evidence pack

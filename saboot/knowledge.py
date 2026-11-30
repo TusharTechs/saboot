@@ -140,17 +140,59 @@ def _rag_engine(query: str, k: int) -> list[tuple[Section, float]]:
     return out
 
 
+_creds: Any = None
+SEARCH_TIMEOUT_S = float(os.environ.get("SEARCH_TIMEOUT_S", "2.0"))  # measured ~1.1 s; a voice turn can't wait longer, local answers instantly
+
+
+def _token() -> str:
+    global _creds
+    import google.auth
+    import google.auth.transport.requests
+
+    if _creds is None:
+        _creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    if not _creds.valid:
+        _creds.refresh(google.auth.transport.requests.Request())
+    return _creds.token
+
+
+def _agent_search(query: str, k: int) -> list[tuple[Section, float]]:
+    """Agent Platform Search (Vertex AI Search) data store built by scripts/setup_search.py: one document per
+    section with its citation in structData, so a hit maps straight back to the section text."""
+    import httpx
+
+    store = os.environ["SEARCH_DATASTORE"]  # projects/…/locations/global/collections/default_collection/dataStores/…
+    r = httpx.post(f"https://discoveryengine.googleapis.com/v1/{store}/servingConfigs/default_search:search",
+                   headers={"Authorization": f"Bearer {_token()}", "x-goog-user-project": store.split("/")[1]},
+                   json={"query": query, "pageSize": k}, timeout=SEARCH_TIMEOUT_S)
+    r.raise_for_status()
+    by_cite = {s.cite: s for s in sections()}
+    out: list[tuple[Section, float]] = []
+    for i, res in enumerate(r.json().get("results", [])):
+        cite = ((res.get("document") or {}).get("structData") or {}).get("cite")
+        if cite in by_cite:
+            out.append((by_cite[cite], round(1.0 - i * 0.1, 2)))  # rank order; the API returns no score here
+    return out
+
+
 def backend() -> str:
-    return "rag_engine" if os.environ.get("KNOWLEDGE_BACKEND") == "rag_engine" and os.environ.get("RAG_CORPUS") else "local"
+    want = os.environ.get("KNOWLEDGE_BACKEND", "local")
+    if want == "agent_search" and os.environ.get("SEARCH_DATASTORE"):
+        return "agent_search"
+    if want == "rag_engine" and os.environ.get("RAG_CORPUS"):
+        return "rag_engine"
+    return "local"
 
 
 def search(query: str, k: int = 3) -> dict[str, Any]:
     """Top passages for a query, each with a citation the agent must quote back."""
     used = backend()
     try:
-        hits = _rag_engine(query, k) if used == "rag_engine" else _bm25(query, k)
+        hits = {"agent_search": _agent_search, "rag_engine": _rag_engine}.get(used, _bm25)(query, k)
+        if not hits and used != "local":  # e.g. index still building: don't leave the caller without an answer
+            hits, used = _bm25(query, k), f"local ({used} had no hits)"
     except Exception as e:  # the call must go on: fall back to the local index
-        hits, used = _bm25(query, k), f"local (rag_engine failed: {type(e).__name__})"
+        hits, used = _bm25(query, k), f"local ({used} failed: {type(e).__name__})"
     return {
         "backend": used,
         "passages": [

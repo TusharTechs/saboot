@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable
 from google import genai
 from google.genai import types
 
-from . import isp, knowledge, ledger, rules, vision
+from . import cards, cost, isp, knowledge, ledger, memory, ops_client, rules, vision
 
 log = logging.getLogger("saboot.call")
 LIVE_MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
@@ -45,7 +45,9 @@ How you work (evidence before engineers):
 4. When those three results are in, call assess_case. It returns the fault class and the next step, decided from the
    evidence. Do exactly what next_step says and nothing it doesn't say: an area outage means no photo and no fixes;
    a fibre or device fault means no home fixes, go to the dispatcher. Never decide the cause yourself.
-5. Ask for a router photo (request_router_photo) only if next_step asks for it or the line is down with no outage.
+5. Ask for a router photo (request_router_photo) only if next_step asks for it or the line is down with no outage
+   and no building fault. When the line is down the system also checks the neighbours on the same splitter; if the
+   verdict is suspected_area_fault, call report_to_network_ops and tell the caller it's a building fault.
 6. Customer-side fix: guide one step at a time (router power, firmly reseat the green fibre patch cord; never ask
    anyone to look into the fibre cable end). After the step, call check_line again, then record_test, then assess_case.
 7. Billing: explain the failed payment plainly and offer a reactivation. Actions that change the account
@@ -59,7 +61,7 @@ How you work (evidence before engineers):
 Times and promises (minutes until service returns, visit slots, credits) come only from assess_case or
 search_knowledge results. Never guess a number.
 
-Speak only to the caller, always in their language. Never narrate what you are waiting for ("waiting for the
+Speak only to the caller, always in their language, including greetings, thanks and goodbyes. Never narrate what you are waiting for ("waiting for the
 customer ID", "I am still waiting") and never announce bookkeeping ("this case is now closed"). When system results
 or a verdict arrive, tell the caller what they mean straight away. Close the case only after the caller has no more
 questions.
@@ -113,7 +115,9 @@ TOOLS = [
     _fn("handoff_to_human", "Hand the call to a LineOne specialist with the case summary.",
         {"reason": types.Schema(type="STRING", enum=["caller_asked", "upset", "safety", "evidence_conflict", "other"]),
          "mood": MOOD, "summary": S("one line for the specialist")}, ["reason", "summary"]),
-    _fn("find_customer", "Find the customer by customer ID (2 letters + 8 digits) or registered mobile.", {"customer_id": S(), "mobile": S()}),
+    _fn("find_customer", "Find the customer by customer ID (2 letters + 8 digits) or registered mobile. If the result asks for the "
+        "caller's name, call again with the same number and caller_name.",
+        {"customer_id": S(), "mobile": S(), "caller_name": S("the caller's name as they said it, in English letters")}),
     _fn("check_line", "Check the customer's fibre line on the network (port, loss of signal, optical power).", {"customer_id": S()}, ["customer_id"], background=True),
     _fn("check_account", "Check the customer's billing account status and last payment.", {"customer_id": S()}, ["customer_id"], background=True),
     _fn("check_area_outage", "Check for a known outage in the customer's area.", {"customer_id": S()}, ["customer_id"], background=True),
@@ -126,19 +130,40 @@ TOOLS = [
         {"customer_id": S(), "caller_confirmed": B("true once the caller has said yes to your read-back")}, ["customer_id"]),
     _fn("request_field_visit", "Ask a human dispatcher to approve a technician visit, with the evidence. Answers when they decide.",
         {"summary": S("one line for the dispatcher")}, ["summary"], background=True),
+    _fn("report_to_network_ops", "Report a suspected building or area fault to the Network Ops agent, which checks the fleet and asks the NOC to declare an outage.",
+        {"summary": S("one line: what the caller sees and how many neighbours are down")}, ["summary"], background=True),
     _fn("close_case", "Close the case once resolved or handed over.", {"resolution": S()}, ["resolution"]),
 ]
 
 Send = Callable[[dict[str, Any]], Awaitable[None]]
-NEEDS_CUSTOMER = {"check_line", "check_account", "check_area_outage", "watch_line", "record_test", "request_reactivation", "request_field_visit"}
-BACKGROUND = {"check_line", "check_account", "check_area_outage", "watch_line", "request_router_photo", "request_field_visit"} | (
+_BY_NAME = {f.name: f for f in TOOLS}
+
+
+def tools_for(stage: str, keep: set[str] | frozenset[str] = frozenset()) -> list[types.Tool]:
+    """The function declarations for a stage (all of them when stage tools are off). Tools still waiting to answer
+    (a photo, the dispatcher's decision) stay declared, so their late answer never arrives for an unknown tool."""
+    names = cards.tool_names(stage) + tuple(n for n in keep if n not in cards.tool_names(stage))
+    decls = [_BY_NAME[n] for n in names] if cards.STAGE_TOOLS else TOOLS
+    return [types.Tool(function_declarations=decls)]
+
+NEEDS_CUSTOMER = {"check_line", "check_account", "check_area_outage", "watch_line", "record_test", "request_reactivation",
+                  "request_field_visit", "report_to_network_ops"}
+BACKGROUND = {"check_line", "check_account", "check_area_outage", "watch_line", "request_router_photo", "request_field_visit",
+              "report_to_network_ops"} | (
     {"record_claim", "set_language"} if QUIET_BOOKKEEPING else set())
 DEDUPE = {"check_line", "check_account", "check_area_outage"}
+SLOW = {"report_to_network_ops"}  # answered on their own, not batched with quick results
+READBACK_SAME_BREATH_S = 3.0  # agent audio this recent when the read-back is asked for was the read-back
+READBACK_MIN_HEARD_S = 0.8  # the caller's yes must come after they've heard some of the read-back
+MUTE_WAIT_S = 1.2  # how long bookkeeping answers wait for the agent to start talking before giving it a turn
+OUT_BYTES_PER_S = 24000 * 2  # Live audio out: 24 kHz PCM16
+RECALL_WAIT_S = 0.5  # how long identifying the caller may wait for Memory Bank
+MEMORY_NOTE = "Use what you remember about the caller to be personal (e.g. mention the last fix), but decide nothing from it."
 AUTO_ASSESS_AFTER_S = 2.5  # give the model a moment to assess and speak by itself first
 SILENT = {"record_claim", "set_language"}  # bookkeeping: the agent shouldn't take a turn (or narrate) when these return
 READBACK = {
-    "reactivation": "Read back to the caller: you will raise a reactivation, and service returns once the pending bill is paid in their UPI or card app. Ask 'sahi hai? haan bolein' and wait. Call request_reactivation again only after they say yes.",
-    "undo": "Read back to the caller exactly what will be undone and ask 'cancel kar doon? haan bolein'. Wait for their answer; call undo_last_action again only after they say yes.",
+    "reactivation": "If you have just read this back, wait for the caller's answer; otherwise read back: you will raise a reactivation, and service returns once the pending bill is paid in their UPI or card app, and ask 'sahi hai? haan bolein'. Call request_reactivation again (caller_confirmed true) only after they say yes.",
+    "undo": "If you have just read this back, wait for the caller's answer; otherwise read back exactly what will be undone and ask 'cancel kar doon? haan bolein'. Call undo_last_action again (caller_confirmed true) only after they say yes.",
 }
 ACTIVE: dict[str, "Call"] = {}  # case_id -> live call, for dispatcher decisions
 
@@ -157,32 +182,140 @@ class Call:
         self.moods: list[str] = []
         self.last_caller_at = 0.0  # when the caller last spoke (from transcription or a typed turn)
         self.readback_at: dict[str, float] = {}  # action -> when the agent was told to read it back
+        self.readback_heard: dict[str, float] = {}  # action -> when the caller first heard agent audio after that
         self.recent: dict[str, tuple[float, dict[str, Any]]] = {}  # system check -> (when, result)
         self.last_agent_audio_at = 0.0
+        self.agent_turns: list[float] = []  # when each spoken agent turn began
+        self.playback_end = 0.0  # when the agent audio already sent will have finished playing for the caller
+        self._agent_turn_open = False
         self.evidence_at = 0.0
+        self.transcript: list[tuple[str, str]] = []  # (caller|agent, text) turns
+        self.remembered: list[str] = []  # Memory Bank facts about this caller, once recalled
+        self._recall: asyncio.Task[None] | None = None
         self._assess_task: asyncio.Task[None] | None = None
+        self.stage = "identify"  # which prompt card the model is on (see cards.py)
+        self.id_tries = 0  # failed identification attempts
+        self.waited_on: set[str] = set()  # partial numbers we already waited on
+        self._ops_report: asyncio.Task[dict[str, Any]] | None = None
+        self.started = time.monotonic()
+        self.meter = cost.Meter()
         ACTIVE[self.case_id] = self
+
+    async def _recall_memory(self, customer_id: str) -> None:
+        facts = await memory.recall(customer_id)
+        if facts:  # personal context from Memory Bank: how to talk to them, never what the fault is
+            self.remembered = facts[:6]
+            await self.note("observation", "remembered: " + " · ".join(facts[:4]), "memory", {"facts": facts})
+
+    def add_transcript(self, role: str, text: str) -> None:
+        """Keep the conversation (merged into turns) for Memory Bank at the end of the call."""
+        if self.transcript and self.transcript[-1][0] == role:
+            self.transcript[-1] = (role, self.transcript[-1][1] + text)
+        else:
+            self.transcript.append((role, text))
 
     def heard_caller(self) -> None:
         self.last_caller_at = time.monotonic()
         self.recent.clear()  # after the caller speaks, system checks are fresh again
 
-    def confirmed(self, action: str, claimed: bool) -> bool:
-        """An account change goes through only if the caller spoke after the agent's read-back.
+    def agent_spoke(self, nbytes: int = 0) -> None:
+        now = time.monotonic()
+        self.playback_end = max(self.playback_end, now) + nbytes / OUT_BYTES_PER_S
+        for action, asked in self.readback_at.items():
+            if action not in self.readback_heard and now >= asked:
+                self.readback_heard[action] = now
+        if not self._agent_turn_open or now - self.last_agent_audio_at > 0.6:  # a new spoken turn
+            self.agent_turns.append(now)
+            self._agent_turn_open = True
+        self.last_agent_audio_at = now
 
-        The model's caller_confirmed flag alone is not trusted: in live tests it set it while still asking.
+    def agent_turn_ended(self) -> None:
+        self._agent_turn_open = False
+
+    def confirmed(self, action: str, claimed: bool) -> bool:
+        """An account change goes through only if the caller spoke after hearing the agent's read-back.
+
+        The model's caller_confirmed flag alone is not trusted: in live tests it set it while still asking. A "haan"
+        that came before the read-back was spoken (the caller answering the earlier question) doesn't count either.
         """
-        asked = self.readback_at.get(action)
-        if claimed and asked is not None and self.last_caller_at > asked:
+        heard = self.readback_heard.get(action)
+        if claimed and heard is not None and self.last_caller_at > heard + READBACK_MIN_HEARD_S:
             self.readback_at.pop(action, None)
+            self.readback_heard.pop(action, None)
             return True
-        self.readback_at[action] = time.monotonic()
+        # The read-back often continues a sentence the agent had already started (live eval: "Theek hai, cancel kar
+        # raha hoon… sahi hai?"), so what counts is agent audio after this point, not a new turn. And the model often
+        # speaks the read-back in the same breath as this call (live eval: undo read back twice): agent audio in the
+        # last 3 s counts as heard now, so only a yes that comes after this moment confirms it.
+        now = time.monotonic()
+        self.readback_at[action] = now
+        self.readback_heard.pop(action, None)
+        if now - self.last_agent_audio_at < READBACK_SAME_BREATH_S:
+            self.readback_heard[action] = now
         return False
+
+    async def set_stage(self, stage: str, why: str = "") -> None:
+        """Swap the prompt card mid-call. Code picks the card from the verdict; the model never does."""
+        if stage == self.stage or stage not in cards.CARDS:
+            return
+        prev, self.stage = self.stage, stage
+        ledger.update(self.case_id, stage=stage)
+        if stage == "building" and self._ops_report is None:  # code files it; the model only tells the caller
+            self._ops_report = asyncio.create_task(self._file_building_report(""))
+        await self.send({"type": "stage", "stage": stage, "from": prev, "why": why})
+        if not (cards.ENABLED and self.session):
+            return
+        try:
+            await self.session.send_context_update(system_instruction=cards.prompt(stage, self.facts()),
+                                                   tools=tools_for(stage, self.waiting_tools()) if cards.STAGE_TOOLS else None)
+        except Exception as e:  # an older endpoint without context updates: give the card as context instead
+            log.warning("context update to %s failed: %r", stage, e)
+            await self.session.send_client_content(
+                turns=types.Content(role="user", parts=[types.Part(text=f"[instructions for this stage] {cards.CARDS[stage]}")]),
+                turn_complete=False)
+
+    async def report_building(self, summary: str = "") -> dict[str, Any]:
+        """File the suspected building fault with Network Ops, once per call. Code does this as soon as the verdict
+        says building fault (live eval: the model told the caller but never filed it); the tool returns the same report."""
+        if self._ops_report is None:
+            self._ops_report = asyncio.create_task(self._file_building_report(summary))
+            return await asyncio.shield(self._ops_report)
+        return {**await asyncio.shield(self._ops_report), "already_reported": True}
+
+    async def _file_building_report(self, summary: str) -> dict[str, Any]:
+        nb = isp.neighbourhood(self.customer_id or "")
+        if not nb.get("building_id"):
+            return {"ok": False, "problem": "no building on record for this customer"}
+        summary = summary or (f"Caller's line is down with loss of signal; {nb.get('others_down')} of {nb.get('others')} other lines "
+                              f"on the same splitter at {nb.get('building')} are down too.")
+        r = await ops_client.report_suspected_fault(nb["building_id"], summary, self.case_id)
+        await self.note("action", f"reported to Network Ops: {summary} → {r.get('status', 'sent')}", "network_ops", r)
+        await self.send({"type": "notice", "text": f"Network Ops: {r.get('status', 'sent')}"})
+        return r
+
+    def waiting_tools(self) -> set[str]:
+        return {name for _, name in self.pending.values()}
+
+    def usage(self, usage: Any) -> dict[str, Any]:
+        self.meter.add(usage)
+        summary = self.meter.summary(time.monotonic() - self.started)
+        ledger.update(self.case_id, cost=summary)
+        return summary
 
     # ---------- ledger + UI ----------
     async def note(self, kind: str, text: str, source: str = "", data: dict[str, Any] | None = None) -> None:
         entry = ledger.add(self.case_id, kind, text, source, data)  # type: ignore[arg-type]
         await self.send({"type": "ledger", "entry": entry})
+        if cards.COMPACT and kind == "action" and self.session:  # keep "case so far" current in the card
+            try:
+                await self.session.send_context_update(system_instruction=cards.prompt(self.stage, self.facts()))
+            except Exception as e:
+                log.warning("card refresh failed: %r", e)
+
+    def facts(self) -> str:
+        if not cards.COMPACT:
+            return ""
+        return cards.case_facts(ledger.get(self.case_id), isp.find_customer(self.customer_id) if self.customer_id else None)
 
     async def respond(self, call_id: str, name: str, result: dict[str, Any], scheduling: str = "WHEN_IDLE", background: bool = True) -> None:
         resp = types.FunctionResponse(id=call_id, name=name, response=result)
@@ -224,11 +357,53 @@ class Call:
         await self.session.send_client_content(
             turns=types.Content(role="user", parts=[types.Part(text=(
                 f"[verdict from the rules engine, decided from the systems] {v['fault_class']} ({v['confidence']}): "
-                f"{'; '.join(v['reasons'])}. Next step: {v['next_step']} Tell the caller now, in their language, in one or two sentences."))]),
+                f"{'; '.join(v['reasons'])}. Next step: {v['next_step']} "
+                + (f"Remembered about the caller (personal context only): {' · '.join(self.remembered)}. " if self.remembered else "")
+                + "Tell the caller now, in their language, in one or two sentences."))]),
             turn_complete=True)
 
     # ---------- tools ----------
     async def on_tool(self, fc: types.FunctionCall) -> None:
+        await self.on_tools([fc])
+
+    async def on_tools(self, fcs: list[types.FunctionCall]) -> None:
+        """Answer the calls the model made together in one tool response: each separate response makes the model
+        take another turn (and re-read its whole context), so batching saves turns, latency and money."""
+        if len(fcs) > 1 and any(fc.name in SLOW for fc in fcs):  # an A2A round trip mustn't hold back quick answers
+            for fc in fcs:
+                if fc.name in SLOW:
+                    asyncio.create_task(self.on_tools([fc]))
+            fcs = [fc for fc in fcs if fc.name not in SLOW]
+        answers = await asyncio.gather(*(self._answer(fc) for fc in fcs))
+        ready = [a for a in answers if a is not None]
+        if not ready:
+            return
+        if all(r.name in SILENT for r, _ in ready):
+            await self._unless_mute(ready)
+        try:
+            await self.session.send_tool_response(function_responses=[r for r, _ in ready])
+        except Exception as e:  # a lost tool result leaves the model waiting: make it visible
+            log.warning("tool response for %s failed: %r", [r.name for r, _ in ready], e)
+            await self.send({"type": "notice", "text": f"tool response failed: {type(e).__name__}"})
+            return
+        for r, result in ready:
+            await self.send({"type": "tool", "name": r.name, "result": result})
+
+    async def _unless_mute(self, ready: list[tuple[types.FunctionResponse, dict[str, Any]]]) -> None:
+        """Bookkeeping answers are SILENT so the agent doesn't narrate them, but when the model filed them before
+        saying anything (live: right after the complaint), SILENT leaves it mute and the caller in dead air. Give it a
+        moment to start speaking; if it hasn't, let these answers give it a turn."""
+        asked = time.monotonic()
+        while time.monotonic() - asked < MUTE_WAIT_S:
+            if self.last_agent_audio_at > asked - 0.3:
+                return
+            await asyncio.sleep(0.1)
+        for r, _ in ready:
+            if r.scheduling == types.FunctionResponseScheduling.SILENT:
+                r.scheduling = types.FunctionResponseScheduling.WHEN_IDLE
+        log.info("agent silent after bookkeeping: gave it a turn")
+
+    async def _answer(self, fc: types.FunctionCall) -> tuple[types.FunctionResponse, dict[str, Any]] | None:
         name, args, cid = fc.name, dict(fc.args or {}), fc.id
         background = name in BACKGROUND
         log.debug("tool %s %s start %s", name, cid, args)
@@ -240,9 +415,13 @@ class Call:
                 raise
             result = {"ok": False, "error": str(e)[:200]}
         log.debug("tool %s %s result %s", name, cid, result)
-        if result is not None:  # None = answered later (watch, photo, dispatcher)
-            quiet = name in SILENT and "note" not in result  # a note (e.g. upset twice) should make the agent act
-            await self.respond(cid, name, result, scheduling="SILENT" if quiet else "WHEN_IDLE", background=background)
+        if result is None:  # answered later (watch, photo, dispatcher)
+            return None
+        quiet = name in SILENT and "note" not in result  # a note (e.g. upset twice) should make the agent act
+        resp = types.FunctionResponse(id=cid, name=name, response=result)
+        if background:
+            resp.scheduling = types.FunctionResponseScheduling.SILENT if quiet else types.FunctionResponseScheduling.WHEN_IDLE
+        return resp, result
 
     async def run_tool(self, name: str, a: dict[str, Any], call_id: str) -> dict[str, Any] | None:
         # The model often fires the same system check 2-3 times in a burst. Answer repeats from the
@@ -252,8 +431,20 @@ class Call:
             return self.recent[name][1]
         result = await self._run_tool(name, a, call_id)
         if name in DEDUPE and isinstance(result, dict) and result.get("ok", True) is not False:
+            before = ledger.get(self.case_id).get("verdict")
+            if before:  # a re-check after a verdict (e.g. the caller says they paid): the rules decide again, now
+                after = await self._run_tool("assess_case", {}, "recheck")
+                if after and (after.get("fault_class"), after.get("reasons")) != (before.get("fault_class"), before.get("reasons")):
+                    result = {**result, "verdict_now": {k: after[k] for k in ("fault_class", "reasons", "next_step") if k in after},
+                              "say": "The evidence changed: tell the caller what the new verdict means, using its numbers."}
             self.recent[name] = (time.monotonic(), result)
-            if self.session:
+            ev = ledger.evidence(self.case_id)
+            if not before and ev["network"] and ev["billing"] and ev["outage"]:
+                # All three systems are in: the rules decide now and the verdict goes in the ledger, whether or not the
+                # model asks (live eval, Tamil: it told the caller the outage straight from the checks, so no verdict
+                # was ever recorded). The model still hears it through assess_case or the stall push below.
+                await self._run_tool("assess_case", {}, "rules")
+            if self.session and not before:
                 self.evidence_arrived()
         return result
 
@@ -307,20 +498,76 @@ class Call:
             await self.note("action", f"handed to a specialist ({reason.replace('_', ' ')}): {summary}", "agent",
                             {"reason": reason, "mood": a.get("mood")})
             await self.send({"type": "handoff", "reason": reason})
+            await self.set_stage("handoff", reason)
             return {"ok": True, "say": "Tell the caller a LineOne specialist has the full case and will call back within 15 minutes (8 AM–10 PM); ask if anything else is urgent."}
         if name == "find_customer":
             c = isp.find_customer(a.get("customer_id"), a.get("mobile"))
+            short = _incomplete_id(a.get("customer_id"), a.get("mobile"))
+            self.id_tries += 0 if c else 1
+            wait = bool(short) and short not in self.waited_on  # wait once for the rest of each partial number
+            if wait:
+                self.waited_on.add(short)
+            if not c and not wait:
+                near = isp.near_customers(a.get("customer_id"), a.get("mobile"))
+                if len(near) == 1:  # a near miss on a noisy line: the caller proves it with their name, code checks it
+                    if a.get("caller_name"):
+                        if isp.name_matches(a["caller_name"], near[0]["name"]):
+                            c = near[0]
+                            await self.note("observation", f"number heard as {a.get('customer_id') or a.get('mobile')}; "
+                                            f"matched {c['id']} and the caller's name", "crm")
+                        elif self.id_tries >= 4:
+                            return {"found": False, "ask": "The name doesn't match. Offer a specialist (handoff_to_human, reason other)."}
+                        else:
+                            return {"found": False, "ask": "That name doesn't match this number. Ask them to say the customer ID "
+                                    "again slowly, or their registered mobile number."}
+                    else:
+                        return {"found": False, "name_check": True,
+                                "ask": "The number is close to an account but not exact (it's noisy). Ask the caller's full name; "
+                                       "don't say any name yourself. Then call find_customer with the same number and caller_name."}
+            if not c and wait:  # live eval: the turn ended at the pause inside the ID ("HY2048 … 1733")
+                return {"found": False, "incomplete": True, "heard": short,
+                        "say": "That's only part of the number; the caller is probably still saying it. Say just 'ji' and "
+                               "let them finish, then call find_customer again with the whole number (join the parts), or with "
+                               "what you heard even if it still looks incomplete: the system can match a close number."}
             if not c:
-                return {"found": False, "ask": "customer ID or mobile didn't match; ask them to repeat it digit by digit"}
+                return {"found": False, "ask": "customer ID or mobile didn't match. If the caller said it in parts (e.g. 'HY2048173' then "
+                        "'3'), join the parts and try once more; otherwise ask them to repeat it digit by digit"}
             self.customer_id = c["id"]
             ledger.update(self.case_id, customer_id=c["id"])
             await self.note("observation", f"caller is {c['name']}, {c['locality']} ({c['id']})", "crm", {"customer_id": c["id"]})
             await self.send({"type": "customer", "customer": c})
-            return {"found": True, "customer_id": c["id"], "name": c["name"], "locality": c["locality"], "plan": c["plan"]}
+            out = {"found": True, "customer_id": c["id"], "name": c["name"], "locality": c["locality"], "plan": c["plan"]}
+            await self.set_stage("diagnose", "caller verified")
+            history = memory.case_history(c["id"], exclude_case=self.case_id)
+            if history:  # deterministic: feeds the repeat-fault rule
+                h = history[0]
+                await self.note("observation", f"previous case {h['case_id']} {h['days_ago']} days ago: {h['fault_class']}"
+                                f"{', fixed by ' + ', '.join(h['fixed_by']) if h['fixed_by'] else ''}", "history", {"cases": history})
+                out["previous_cases"] = history[:3]
+            # Memory Bank is a ~2 s round trip: don't hold the caller for it. Wait briefly; if it's late, the facts
+            # ride along with the verdict, which is when the agent uses them anyway.
+            self._recall = asyncio.create_task(self._recall_memory(c["id"]))
+            await asyncio.wait({self._recall}, timeout=RECALL_WAIT_S)
+            if self.remembered:
+                out["remembered_about_caller"] = self.remembered
+                out["note"] = MEMORY_NOTE
+            return out
         if name == "check_line":
             st = isp.line_status(cust)
             await self.note("observation", f"line: port {st['port']}, loss of signal {st['loss_of_signal']}, light {st['optical_power']}", "network", st)
+            if st["port"] == "down" or st["loss_of_signal"]:  # line down: are the neighbours on the same splitter down too?
+                nb = isp.neighbourhood(cust)
+                if nb.get("building"):
+                    await self.note("observation", f"neighbours: {nb['others_down']} of {nb['others']} other lines at {nb['building']} are down",
+                                    "neighbourhood", nb)
+                    st = {**st, "neighbours_down": nb["others_down"], "neighbours": nb["others"], "building": nb["building"]}
             return st
+        if name == "report_to_network_ops":
+            r = await self.report_building(a.get("summary", ""))
+            if not r.get("ok", True):
+                return r
+            return {"ok": True, **{k: v for k, v in r.items() if k in ("status", "reply", "agent", "already_reported")},
+                    "say": "Tell the caller the network team has the building fault and they will hear the fix time; no technician for their flat."}
         if name == "check_account":
             acc = isp.account(cust)
             lp = acc.get("last_payment") or {}
@@ -371,6 +618,9 @@ class Call:
             v = rules.classify(ev)
             await self.note("verdict", f"{v['fault_class'].replace('_', ' ')} ({v['confidence']}): {'; '.join(v['reasons'])}", "rules", v)
             ledger.update(self.case_id, verdict=v)
+            await self.set_stage(cards.stage_for_verdict(v, self.stage), f"verdict: {v['fault_class']}")
+            if self.remembered:  # late Memory Bank facts reach the agent with the verdict (not stored in it)
+                return {**v, "remembered_about_caller": self.remembered, "note": MEMORY_NOTE}
             return v
         if name == "request_reactivation":
             verdict = ledger.get(self.case_id).get("verdict") or {}
@@ -386,6 +636,8 @@ class Call:
             return r
         if name == "request_field_visit":
             case = ledger.get(self.case_id)
+            if "dispatch" in self.pending:  # the model sometimes fires the request twice: one request per case
+                return {"ok": True, "already_requested": True, "say": "The visit request is already with the dispatcher; wait for their decision."}
             ledger.update(self.case_id, status="awaiting_approval", dispatch={"summary": a.get("summary", ""), "requested": isp.now()})
             self.pending["dispatch"] = (call_id, name)
             self.undo.append({"kind": "field_visit", "at": isp.now()})
@@ -394,6 +646,16 @@ class Call:
             await self.send({"type": "dispatch_requested"})
             return None
         if name == "close_case":
+            v = ledger.get(self.case_id).get("verdict") or {}
+            tests = [e for e in ledger.get(self.case_id).get("entries", []) if e.get("kind") == "test"]
+            passed = bool(tests) and (tests[-1].get("data") or {}).get("result") == "pass"
+            if cust and v.get("fault_class") == "customer_side" and not passed:  # a home fix: the network decides it worked
+                st = isp.line_status(cust)
+                ok = st["port"] == "up" and not st["loss_of_signal"]
+                await self.note("test", f"line at close: {'pass' if ok else 'fail'} (line {st['port']})", "network",
+                                {"name": "line_at_close", "result": "pass" if ok else "fail", "line": st})
+                if not ok:
+                    return {"ok": False, "problem": "the line is still down: don't close; re-check and assess the case"}
             ledger.update(self.case_id, status="closed", resolution=a.get("resolution", ""), closed=isp.now())
             await self.note("action", f"case closed: {a.get('resolution', '')}", "agent")
             return {"ok": True}
@@ -415,6 +677,7 @@ class Call:
         status = "dispatched" if approved else "visit_declined"
         ledger.update(self.case_id, status=status, dispatch_decision={"approved": approved, "note": note, "at": isp.now()})
         await self.note("action", f"dispatcher {'approved' if approved else 'declined'} the visit{': ' + note if note else ''}", "dispatcher")
+        await self.set_stage("close", f"dispatcher {'approved' if approved else 'declined'}")
         pend = self.pending.pop("dispatch", None)
         if pend and self.session:
             await self.respond(pend[0], pend[1], {"approved": approved, "note": note,
@@ -423,9 +686,28 @@ class Call:
     def close(self) -> None:
         if self.unwatch:
             self.unwatch()
-        if self._assess_task and not self._assess_task.done():
-            self._assess_task.cancel()
+        for t in (self._assess_task, self._recall):  # (an Ops report in flight finishes on its own)
+            if t and not t.done():
+                t.cancel()
         ACTIVE.pop(self.case_id, None)
+        if self.meter.turns:
+            ledger.update(self.case_id, cost=self.meter.summary(time.monotonic() - self.started))
+        if self.customer_id and self.transcript:  # Memory Bank learns about the person after the call
+            try:
+                asyncio.get_running_loop().create_task(memory.learn_from_call(self.customer_id, list(self.transcript)))
+            except RuntimeError:  # no loop (tests): nothing to learn into
+                pass
+
+
+def _incomplete_id(customer_id: str | None, mobile: str | None) -> str | None:
+    """A customer ID with fewer than 8 digits, or a mobile with fewer than 10: the caller paused mid-number."""
+    cid = re.sub(r"[^A-Z0-9]", "", (customer_id or "").upper())
+    if cid and re.fullmatch(r"[A-Z]{2}\d{0,7}", cid):
+        return cid
+    digits = re.sub(r"\D", "", mobile or "")
+    if digits and len(digits) < 10:
+        return digits
+    return None
 
 
 _TAG = re.compile(r"<[^<>]*>|\{[^{}]*\}")
@@ -442,20 +724,49 @@ def clean_transcript(call: "Call", chunk: str) -> str:
     return _TAG.sub("", text)
 
 
-def live_config(resume_handle: str | None = None) -> types.LiveConnectConfig:
+# Voice-call tuning (env so the eval can A/B them). Thinking adds latency on every turn; code orchestrates
+# the call, so the model needs little of it. Proactive audio lets the model stay quiet for speech that isn't
+# meant for it (a TV, someone else in the room). Labels attribute Live spend to Saboot in the billing export.
+LIVE_THINKING = os.environ.get("LIVE_THINKING", "")  # "", minimal, low, medium, high
+LIVE_PROACTIVE = os.environ.get("LIVE_PROACTIVE", "0") == "1"
+LIVE_AFFECTIVE = os.environ.get("LIVE_AFFECTIVE", "0") == "1"
+LIVE_VOICE = os.environ.get("LIVE_VOICE", "")
+COMPACT_TRIGGER = int(os.environ.get("SABOOT_COMPACT_TRIGGER", "4000"))  # tokens of context before compacting
+COMPACT_TARGET = int(os.environ.get("SABOOT_COMPACT_TARGET", "2500"))
+LIVE_START_SENSITIVITY = os.environ.get("LIVE_START_SENSITIVITY", "").upper()  # LOW ignores quieter, distant speech
+
+
+def live_config(resume_handle: str | None = None, stage: str = "identify", keep: set[str] | frozenset[str] = frozenset(),
+                facts: str = "") -> types.LiveConnectConfig:
+    extra: dict[str, Any] = {}
+    if LIVE_THINKING:
+        extra["thinking_config"] = types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, LIVE_THINKING.upper()))
+    if LIVE_PROACTIVE:
+        extra["proactivity"] = types.ProactivityConfig(proactive_audio=True)
+    if LIVE_AFFECTIVE:
+        extra["enable_affective_dialog"] = True
+    if LIVE_VOICE:
+        extra["speech_config"] = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=LIVE_VOICE)))
     return types.LiveConnectConfig(
+        **extra,
+        labels={"app": "saboot", "component": "voice-agent"},
         response_modalities=[types.Modality.AUDIO],
-        system_instruction=SYSTEM,
-        tools=[types.Tool(function_declarations=TOOLS)],
+        system_instruction=cards.prompt(stage, facts) if cards.ENABLED else SYSTEM,  # a resumed session keeps its card
+        tools=tools_for(stage, keep) if cards.ENABLED else [types.Tool(function_declarations=TOOLS)],
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(
                 end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,  # callers pause mid-number
+                start_of_speech_sensitivity=getattr(types.StartSensitivity, f"START_SENSITIVITY_{LIVE_START_SENSITIVITY}")
+                if LIVE_START_SENSITIVITY else None,
                 silence_duration_ms=700,
             )
         ),
-        context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),
+        # Compacted: keep ~the last minute of conversation; code keeps the case facts in the card (cards.case_facts).
+        context_window_compression=types.ContextWindowCompressionConfig(
+            trigger_tokens=COMPACT_TRIGGER, sliding_window=types.SlidingWindow(target_tokens=COMPACT_TARGET))
+        if cards.COMPACT else types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),
         session_resumption=types.SessionResumptionConfig(handle=resume_handle),
     )
 
@@ -469,12 +780,15 @@ async def pump(call: Call) -> None:
     async for msg in call.session.receive():
         if msg.session_resumption_update and msg.session_resumption_update.new_handle:
             call.resume_handle = msg.session_resumption_update.new_handle
+        if msg.usage_metadata:
+            log.debug("usage %s", msg.usage_metadata)
+            await call.send({"type": "cost", **call.usage(msg.usage_metadata)})
         if msg.go_away:
             await call.send({"type": "notice", "text": "session refreshing"})
         if msg.tool_call:
             for fc in msg.tool_call.function_calls:
                 await call.send({"type": "tool_call", "name": fc.name, "args": dict(fc.args or {})})
-                asyncio.create_task(call.on_tool(fc))
+            asyncio.create_task(call.on_tools(list(msg.tool_call.function_calls)))
         if msg.tool_call_cancellation and msg.tool_call_cancellation.ids:
             log.info("model cancelled tool calls %s", msg.tool_call_cancellation.ids)
             await call.send({"type": "notice", "text": f"model cancelled {len(msg.tool_call_cancellation.ids)} tool call(s)"})
@@ -482,19 +796,30 @@ async def pump(call: Call) -> None:
         if not sc:
             continue
         if sc.interrupted:
+            call.playback_end = 0.0
+            call.agent_turn_ended()
             await call.send({"type": "interrupted"})
         if sc.model_turn:
             for p in sc.model_turn.parts:
                 if p.inline_data and p.inline_data.data:
-                    call.last_agent_audio_at = time.monotonic()
+                    call.agent_spoke(len(p.inline_data.data))
                     await call.send_audio(p.inline_data.data)
         if sc.input_transcription and sc.input_transcription.text:
             if sc.input_transcription.text.strip():
+                if call.playback_end - time.monotonic() > 0.3 and not sc.interrupted:
+                    # The model already finished generating, so it won't interrupt itself, but the caller is still
+                    # hearing that audio and is talking over it: cut playback on their side (barge-in).
+                    call.playback_end = 0.0
+                    call.agent_turn_ended()
+                    await call.send({"type": "interrupted", "by": "caller"})
                 call.heard_caller()
+                call.add_transcript("caller", sc.input_transcription.text)
             await call.send({"type": "transcript", "role": "caller", "text": sc.input_transcription.text})
         if sc.output_transcription and sc.output_transcription.text:
             text = clean_transcript(call, sc.output_transcription.text)
             if text.strip(" .…"):
+                call.add_transcript("agent", text)
                 await call.send({"type": "transcript", "role": "agent", "text": text})
         if sc.turn_complete:
+            call.agent_turn_ended()
             await call.send({"type": "turn_complete", "t": time.time()})

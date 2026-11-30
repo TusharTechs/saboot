@@ -8,6 +8,8 @@ Classes:
   account_billing        line is fine but the account is suspended (e.g. failed payment)
   customer_side          something the caller can fix: patch cord, power, router restart, Wi-Fi
   device_or_fibre        weak or no light even after the caller's fix: needs a technician
+  suspected_area_fault   the caller's line and 2+ neighbours on the same splitter dropped together, with no
+                         outage declared yet: not the caller's cable, no visit for their flat; alert Network Ops
   insufficient_evidence  sources disagree or are missing: ask, look again, or hand to a human
 """
 from __future__ import annotations
@@ -15,6 +17,8 @@ from __future__ import annotations
 from typing import Any
 
 LOW_OPTICAL_DBM = -27.0
+BUILDING_FAULT_MIN_NEIGHBOURS = 2  # other lines on the caller's splitter down at the same time
+REPEAT_WINDOW_DAYS = 14  # a reseat-fixed fault that returns within this many days needs a technician (SOP-02 §1)
 
 
 def _test_failed(tests: list[dict[str, Any]], name: str) -> bool:
@@ -54,6 +58,17 @@ def classify(ev: dict[str, Any]) -> dict[str, Any]:
         return {"fault_class": "insufficient_evidence", "confidence": "low", "reasons": ["line not checked yet"],
                 "next_step": "Check the line status first.", "needs_human": False}
 
+    nb = ev.get("neighbourhood")
+    if nb and nb.get("others_down", 0) >= BUILDING_FAULT_MIN_NEIGHBOURS and (net.get("port") == "down" or net.get("loss_of_signal")):
+        return {"fault_class": "suspected_area_fault", "confidence": "high",
+                "reasons": ["the caller's line is down",
+                            f"{nb['others_down']} of {nb['others']} other lines on the same splitter at {nb.get('building')} are down too",
+                            "no outage declared yet"],
+                "next_step": "Tell the caller several connections in their building went down together, so it is a building-level fault: "
+                             "nothing to fix at home and no technician for their flat. Report it with report_to_network_ops, then tell "
+                             "them the network team has it and they will hear the fix time.",
+                "needs_human": True}
+
     found = conflicts(ev)
     if found:
         return {"fault_class": "insufficient_evidence", "confidence": "low", "reasons": found,
@@ -84,6 +99,16 @@ def classify(ev: dict[str, Any]) -> dict[str, Any]:
             return {"fault_class": "device_or_fibre", "confidence": "high",
                     "reasons": [f"weak light at the line ({net.get('optical_power_dbm')} dBm, below {LOW_OPTICAL_DBM} dBm)"],
                     "next_step": "Explain a technician is needed. Prepare a field visit for dispatcher approval with the evidence.",
+                    "needs_human": True}
+        prior = [h for h in (ev.get("history") or {}).get("cases", [])
+                 if h.get("fault_class") == "customer_side" and "reseat_patch_cord" in (h.get("fixed_by") or [])
+                 and h.get("days_ago", 99) <= REPEAT_WINDOW_DAYS]
+        if prior:
+            return {"fault_class": "device_or_fibre", "confidence": "medium",
+                    "reasons": ["no light from the router",
+                                f"the same fault was fixed by a reseat {prior[0]['days_ago']} days ago (case {prior[0]['case_id']}) and is back"],
+                    "next_step": "Tell the caller this came back after the last fix, so the patch cord or connector needs replacing: no "
+                                 "more home fixes. Prepare a field visit for dispatcher approval (SOP-02 §1, repeat fault).",
                     "needs_human": True}
         if _test_failed(tests, "reseat_patch_cord"):
             return {"fault_class": "device_or_fibre", "confidence": "medium",

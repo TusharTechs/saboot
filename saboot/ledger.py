@@ -53,5 +53,7 @@ def evidence(case_id: str) -> dict[str, Any]:
         "billing": latest(case_id, "billing"),
         "outage": latest(case_id, "outage"),
         "camera": latest(case_id, "camera"),
+        "neighbourhood": latest(case_id, "neighbourhood"),
+        "history": latest(case_id, "history"),
         "tests": tests(case_id),
     }

@@ -28,6 +28,8 @@
           <div><span>Reply time</span><strong id="latency">–</strong></div>
           <div><span>Language</span><strong id="language">–</strong></div>
           <div><span>Case</span><strong id="case">–</strong></div>
+          <div title="The prompt card the agent is on; code switches it from the verdict"><span>Stage</span><strong id="stage">–</strong></div>
+          <div title="Measured from the Live API's usage_metadata: tokens by modality × the per-token price"><span>Call cost</span><strong id="cost">–</strong></div>
         </div>
 
         <div id="camera" class="camera" hidden>
@@ -45,13 +47,26 @@
         <details class="demo">
           <summary>Demo controls</summary>
           <p>Simulate the network and billing side (mock OLT and billing) for the identified customer.</p>
+          <label class="from">Calling from
+            <select id="from" title="Caller ID: a registered mobile is recognised before anyone speaks; the caller just confirms">
+              <option value="">Unknown number (say your ID)</option>
+              <option value="9849011327">98490 11327 · Venkata Ramana (bill failed)</option>
+              <option value="6304229188">63042 29188 · Irfan (weak fibre)</option>
+              <option value="7032685541">70326 85541 · Sravani (healthy line)</option>
+              <option value="9550123456">95501 23456 · Lakshmi (area outage)</option>
+              <option value="9701144220">97011 44220 · Anjali (building fault)</option>
+              <option value="9866203391">98662 03391 · Rajesh (repeat fault)</option>
+            </select>
+          </label>
           <div class="demo-row">
             <button type="button" data-sim="unplug">Fibre unplugged</button>
             <button type="button" data-sim="replug">Fibre back</button>
             <button type="button" data-sim="pay">Customer pays (UPI)</button>
+            <button type="button" data-setup="/api/sim/building/kdp-srisai/fault" title="Before the call: the splitter at Sri Sai Towers fails (Anjali, HY51207744)">Building fault (Sri Sai Towers)</button>
+            <button type="button" data-setup="/api/sim/HY62039915/unplug" title="Before the call: Rajesh's cord, reseated 10 days ago, fails again (HY62039915)">Repeat fault (Rajesh)</button>
             <button type="button" id="reset">Reset demo data</button>
           </div>
-          <p class="hint">Demo customers: HY20481733 (bill pending) · HY39100581 (unplug test) · TS44661234 (weak fibre) · KL77813390 (area outage)</p>
+          <p class="hint">Demo customers: HY20481733 (bill pending) · HY39100581 (unplug test) · TS44661234 (weak fibre) · KL77813390 (area outage) · HY51207744 (building fault) · HY62039915 (repeat fault)</p>
         </details>
       </section>
 

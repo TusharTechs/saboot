@@ -1,0 +1,95 @@
+"""The caller WebSocket bridge, end to end with a fake Live session: audio goes through the gate to Gemini."""
+import asyncio
+import contextlib
+import array
+
+from fastapi.testclient import TestClient
+
+from saboot import call as calls
+from saboot import server
+
+
+class FakeSession:
+    def __init__(self):
+        self.audio = []
+        self.text = []
+
+    async def send_realtime_input(self, audio):
+        self.audio.append(audio.data)
+
+    async def send_client_content(self, turns, turn_complete=True):
+        self.text.append(turns.parts[0].text)
+
+    async def receive(self):
+        await asyncio.sleep(3600)
+        yield None
+
+
+def test_caller_audio_goes_through_the_gate_to_gemini(monkeypatch):
+    sess = FakeSession()
+
+    class Live:
+        @contextlib.asynccontextmanager
+        async def connect(self, model, config):
+            yield sess
+
+    class Client:
+        class aio:
+            live = Live()
+
+    monkeypatch.setattr(calls, "live_client", lambda: Client())
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval"))
+    import voice_eval
+    speech = voice_eval.load_clip("complaint_down")  # the caller talks from the very first moment
+    with TestClient(server.app) as c, c.websocket_connect("/ws/call") as ws:
+        assert ws.receive_json()["type"] == "case"
+        for i in range(0, len(speech), 1280):  # 40 ms chunks, like the browser
+            ws.send_bytes(speech[i:i + 1280])
+        ws.send_text('{"type": "end"}')
+    assert sess.text and "[call connected]" in sess.text[0]
+    sent = b"".join(sess.audio)
+    loud = sum(1 for i in range(0, len(sent) // 640 * 640, 640) if any(array.array("h", sent[i:i + 640])))
+    assert loud / (len(sent) // 640) > 0.6  # most of the caller got through, though nothing was learned before they spoke
+
+
+def test_a_registered_caller_number_skips_reading_out_the_id(monkeypatch):
+    from saboot import isp
+    isp.seed()
+    sess = FakeSession()
+
+    class Live:
+        @contextlib.asynccontextmanager
+        async def connect(self, model, config):
+            yield sess
+
+    class Client:
+        class aio:
+            live = Live()
+
+    monkeypatch.setattr(calls, "live_client", lambda: Client())
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    with TestClient(server.app) as c, c.websocket_connect("/ws/call?from=%2B91-98490%2011327") as ws:
+        ws.receive_json()
+        ws.send_text('{"type": "end"}')
+    assert "registered mobile of Venkata" in sess.text[0] and "find_customer with mobile 9849011327" in sess.text[0]
+    assert "Reddy" not in sess.text[0]  # first name only
+    assert "[call connected] Greet" in server._greeting("9000000000")  # unknown number: ask as usual
+
+
+def test_the_case_list_survives_a_call_that_never_identified_the_caller(monkeypatch):
+    """Production 500: Firestore rejected the empty customer ID of a case opened before the caller was identified."""
+    from saboot import isp, ledger
+    from saboot.store import store
+    isp.seed()
+    ledger.open_case()  # no customer yet
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    with TestClient(server.app) as c:
+        r = c.get("/api/cases")
+    assert r.status_code == 200 and any(x.get("customer_id") is None for x in r.json())
+    assert store().get("customers", "") is None
+    import pytest
+    with pytest.raises(ValueError):
+        store().set("customers", "", {})

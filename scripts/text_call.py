@@ -35,8 +35,17 @@ TURNS = {
              "Nahi ruko, woh cancel kar do, main pehle bank se baat karunga.", "Haan, cancel karo."],
     # angry caller asks for a person
     "handoff": ["Teen din se internet band hai, koi sunta hi nahi!", "Customer ID T S 4 4 6 6 1 2 3 4.", "Mujhe kisi insaan se baat karni hai, abhi!"],
+    # the building splitter fails before the call: not the caller's cable; Network Ops files an outage proposal over A2A
+    "building": ["!building", "Internet achanak band ho gaya, router pe laal batti jal rahi hai. Technician bhejo.", "Customer ID H Y 5 1 2 0 7 7 4 4.",
+                 "Toh mujhe kuch karna padega kya?"],
+    # Rajesh's cord was reseated 10 days ago (history + Memory Bank); it fails again -> repeat fault, technician (SOP-02 §1)
+    "repeat": ["!unplug-first", "Internet phir se band ho gaya, LOS laal ho rahi hai.", "Customer ID H Y 6 2 0 3 9 9 1 5.",
+               "Phir se cable nikal ke laga doon kya?", "Theek hai, shukriya."],
+    # weak fibre: the dispatcher approves the visit by chatting with the Dispatch agent while the caller waits
+    "agentdispatch": ["Internet bilkul nahi chal raha, LOS laal ho rahi hai.", "Mera mobile number 6 3 0 4 2 2 9 1 8 8 hai.", "!agent-approve", "Theek hai, shukriya."],
 }
-CUSTOMER = {"dispute": "HY20481733", "undo": "HY20481733", "tamil": "KL77813390", "handoff": "TS44661234"}.get(SCENARIO, "HY39100581")
+CUSTOMER = {"dispute": "HY20481733", "undo": "HY20481733", "tamil": "KL77813390", "handoff": "TS44661234",
+            "building": "HY51207744", "agentdispatch": "TS44661234", "repeat": "HY62039915"}.get(SCENARIO, "HY39100581")
 
 
 async def main() -> None:
@@ -91,6 +100,23 @@ async def main() -> None:
                 print(f"{time.monotonic() - t0:5.1f}s ** {cmd}")
                 if cmd in ("unplug", "replug", "pay"):
                     post(f"/api/sim/{CUSTOMER}/{cmd}")
+                elif cmd == "building":
+                    post("/api/sim/building/kdp-srisai/fault")
+                    continue  # set up before the caller speaks; no pause
+                elif cmd == "unplug-first":
+                    post(f"/api/sim/{CUSTOMER}/unplug")
+                    continue
+                elif cmd == "agent-approve":  # a human dispatcher approves by chatting with the Dispatch agent (A2A)
+                    for _ in range(40):
+                        waiting = [c for c in json.loads(get("/api/cases")) if c.get("status") == "awaiting_approval" and c.get("live")]
+                        if waiting:
+                            cid = waiting[0]["id"]
+                            q = f"I'm Ravi, the dispatcher. Show me the evidence and policy check for {cid}, and if SOP-02 allows it, approve the visit for today 4-6 PM."
+                            print(f"{time.monotonic() - t0:5.1f}s DISPATCHER -> dispatch agent: {q}")
+                            reply = await asyncio.to_thread(lambda: json.loads(post("/api/agents/dispatch/ask", {"text": q})))
+                            print(f"{time.monotonic() - t0:5.1f}s DISPATCH AGENT: {reply.get('reply', '')[:400]}")
+                            break
+                        await asyncio.sleep(1)
                 elif cmd == "approve":
                     for _ in range(40):  # wait for the agent to ask the dispatcher
                         cases = json.loads(get("/api/cases"))

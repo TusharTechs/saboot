@@ -17,12 +17,35 @@
           <p>No technician leaves without evidence and your approval.</p>
         </div>
       </div>
+      <a class="link" href="/insights">Insights &amp; ROI</a>
     </header>
-    <main class="layout" style="grid-template-columns: 1fr">
+    <main class="layout ops-layout">
       <section class="panel">
         <h2>Cases</h2>
         <div id="cases" class="cases"><p class="empty">Loading…</p></div>
       </section>
+      <div class="side">
+        <section class="panel">
+          <h2>Network</h2>
+          <p class="ledger-sub">Lines down per building splitter. Outages are declared by a named NOC engineer, never by an agent alone.</p>
+          <div id="fleet" class="fleet"><p class="empty">Loading…</p></div>
+        </section>
+        <section class="panel">
+          <div class="agent-head">
+            <h2>Ask an agent</h2>
+            <select id="agent" aria-label="Agent">
+              <option value="dispatch">Dispatch agent</option>
+              <option value="network">Network Ops agent</option>
+            </select>
+          </div>
+          <p class="ledger-sub">ADK agents over A2A: the same agents registered in Gemini Enterprise.</p>
+          <ol id="chat" class="chat" aria-live="polite"></ol>
+          <form id="ask" class="ask">
+            <input id="q" placeholder="e.g. What visits are waiting? I'm Ravi, approve C-1234." autocomplete="off" />
+            <button class="primary" type="submit">Ask</button>
+          </form>
+        </section>
+      </div>
     </main>
     <script>
       const code = (() => { try { const u = new URLSearchParams(location.search).get("code"); if (u) localStorage.setItem("saboot-code", u); return u || localStorage.getItem("saboot-code") || ""; } catch { return ""; } })();
@@ -73,8 +96,64 @@
         }));
         if (focus) document.getElementById(focus)?.focus();
       }
-      load();
-      setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") load(); }, 2500);
+      // Agents answer in markdown: escape everything first, then allow headings, bold, code and bullets.
+      function md(src) {
+        const esc = src.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        return esc.split("\n").map((line) => {
+          let l = line.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+          if (/^\s*#{1,6}\s/.test(l)) return `<strong class="mdh">${l.replace(/^\s*#{1,6}\s/, "")}</strong>`;
+          if (/^\s*---\s*$/.test(l)) return "";
+          const m = l.match(/^(\s*)[*-]\s+(.*)$/);
+          if (m) return `<span class="mdli" style="padding-left:${m[1].length * 6 + 4}px">• ${m[2]}</span>`;
+          return l;
+        }).join("\n");
+      }
+      async function loadFleet() {
+        const r = await fetch("/api/network/health", { headers: { "x-demo-code": code } });
+        if (!r.ok) return;
+        const rows = await r.json();
+        document.getElementById("fleet").replaceChildren(...rows.map((b) => {
+          const card = el("article", "bld" + (b.outage_declared ? " declared" : b.proposal?.status === "pending_approval" ? " proposed" : b.down >= 3 ? " dark" : ""));
+          const head = el("div", "case-head");
+          head.append(el("strong", "bname", b.building), el("span", "src", `${b.splitter}`), el("span", "pill " + (b.outage_declared ? "dispatched" : b.down ? "awaiting_approval" : "closed"), `${b.down}/${b.lines} down`));
+          card.append(head);
+          if (b.outage_declared) card.append(el("div", "src", `Outage declared${b.outage?.approved_by ? " by " + b.outage.approved_by : ""}: ${b.outage?.cause || ""} · ETA ${b.outage?.eta || "?"}`));
+          if (b.proposal?.status === "pending_approval") {
+            card.append(el("div", "handoff", `Proposed by ${b.proposal.source}: ${b.proposal.summary}`));
+            const row = el("div", "decide");
+            const who = el("input"); who.placeholder = "Your name (NOC)"; who.id = `who-${b.building_id}`;
+            const eta = el("input"); eta.placeholder = "ETA, e.g. today 8 PM"; eta.id = `eta-${b.building_id}`;
+            const go = el("button", "primary", "Declare outage");
+            go.onclick = async () => {
+              if (!who.value.trim()) { who.focus(); return; }
+              await fetch("/api/network/outages", { method: "POST", headers: { "Content-Type": "application/json", "x-demo-code": code },
+                body: JSON.stringify({ building_id: b.building_id, approved_by: who.value, eta: eta.value || "within 4 hours", cause: `splitter ${b.splitter} fault` }) });
+              loadFleet();
+            };
+            row.append(who, eta, go);
+            card.append(row);
+          }
+          return card;
+        }));
+      }
+      document.getElementById("ask").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const q = document.getElementById("q"), agent = document.getElementById("agent").value, chat = document.getElementById("chat");
+        if (!q.value.trim()) return;
+        chat.append(el("li", "you", q.value));
+        const pending = el("li", "agent", "…");
+        chat.append(pending);
+        const text = q.value; q.value = "";
+        try {
+          const r = await fetch(`/api/agents/${agent}/ask`, { method: "POST", headers: { "Content-Type": "application/json", "x-demo-code": code }, body: JSON.stringify({ text }) });
+          const body = await r.json();
+          pending.innerHTML = md(body.reply || body.detail || "No answer.");
+        } catch (err) { pending.textContent = `Couldn't reach the agent: ${err.message}`; }
+        pending.scrollIntoView({ block: "end" });
+        load(); loadFleet();
+      });
+      load(); loadFleet();
+      setInterval(() => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") { load(); loadFleet(); } }, 2500);
     </script>
   </body>
 </html>

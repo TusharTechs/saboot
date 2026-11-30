@@ -1,5 +1,6 @@
 """Knowledge grounding, disputed payments, undo, and hand-off to a person."""
 import asyncio
+import json
 
 from saboot import call, isp, knowledge, ledger, rules
 from saboot.store import use_memory_store
@@ -128,9 +129,24 @@ def test_reactivation_after_readback_and_yes():
     async def go():
         c = await billing_call()
         assert (await c.run_tool("request_reactivation", {}, "2"))["readback_required"]
+        c.agent_spoke()  # agent reads it back
         c.heard_caller()  # caller: "haan"
         r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3")
         assert r["ok"] and isp.account("HY20481733")["reactivation"]["on_payment"]
+    run(go())
+
+
+def test_a_yes_before_the_readback_is_spoken_does_not_count():
+    """Live run: the caller's "reactivate kar do" landed while the read-back was still being generated."""
+    async def go():
+        c = await billing_call()
+        assert (await c.run_tool("request_reactivation", {}, "2"))["readback_required"]
+        c.heard_caller()  # "haan" to the earlier question, before hearing the read-back
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3")
+        assert r["ok"] is False and r["readback_required"]
+        c.agent_spoke(); c.agent_turn_ended()
+        c.heard_caller()
+        assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "4"))["ok"]
     run(go())
 
 
@@ -147,10 +163,12 @@ def test_undo_needs_a_readback_then_cancels_the_reactivation():
     async def go():
         c = await billing_call()
         await c.run_tool("request_reactivation", {}, "2")
+        c.agent_spoke(); c.agent_turn_ended()
         c.heard_caller()
         assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3"))["ok"]
         first = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "4")  # caller asked, agent must read back
         assert first["readback_required"] and first["will_undo"] == "the reactivation request"
+        c.agent_spoke(); c.agent_turn_ended()
         c.heard_caller()  # caller: "haan, cancel karo"
         u = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "5")
         assert u == {"ok": True, "undone": "reactivation request"}
@@ -166,6 +184,7 @@ def test_undo_withdraws_a_pending_field_visit():
         assert await c.run_tool("request_field_visit", {"summary": "weak light"}, "2") is None  # waits for dispatcher
         assert ledger.get(c.case_id)["status"] == "awaiting_approval"
         assert (await c.run_tool("undo_last_action", {"caller_confirmed": True}, "3"))["readback_required"]
+        c.agent_spoke(); c.agent_turn_ended()
         c.heard_caller()
         u = await c.run_tool("undo_last_action", {"caller_confirmed": True}, "4")
         assert u["undone"] == "field visit request"
@@ -231,6 +250,7 @@ def test_bookkeeping_tools_do_not_make_the_agent_talk():
     async def go():
         c, _ = new_call()
         c.session = FakeSession()
+        c.agent_spoke(4800)  # the agent is already answering the caller
         await c.on_tool(FC("set_language", {"language": "tamil"}))
         await c.on_tool(FC("record_claim", {"text": "band hai", "mood": "angry"}))
         await c.on_tool(FC("record_claim", {"text": "koi sunta nahi", "mood": "angry"}))  # upset twice: agent must act
@@ -241,6 +261,29 @@ def test_bookkeeping_tools_do_not_make_the_agent_talk():
     assert sent[2].scheduling == types.FunctionResponseScheduling.WHEN_IDLE
 
 
+def test_bookkeeping_before_speaking_still_gives_the_agent_a_turn(monkeypatch):
+    """Live eval: the model filed record_claim + set_language right after the complaint and, with SILENT answers,
+    never asked for the customer ID."""
+    monkeypatch.setattr(call, "MUTE_WAIT_S", 0.2)
+    sent = []
+
+    class FakeSession:
+        async def send_tool_response(self, function_responses):
+            sent.extend(function_responses)
+
+    class FC:
+        def __init__(self, name, args):
+            self.name, self.args, self.id = name, args, name
+
+    async def go():
+        c, _ = new_call()
+        c.session = FakeSession()
+        await c.on_tools([FC("set_language", {"language": "hinglish"}), FC("record_claim", {"text": "band hai"})])
+    run(go())
+    from google.genai import types
+    assert [r.scheduling for r in sent] == [types.FunctionResponseScheduling.WHEN_IDLE] * 2
+
+
 def test_rules_engine_pushes_the_verdict_when_the_model_stalls(monkeypatch):
     """Live test bug: after the three background checks the model sometimes never called assess_case and went silent."""
     monkeypatch.setattr(call, "AUTO_ASSESS_AFTER_S", 0.01)
@@ -248,6 +291,9 @@ def test_rules_engine_pushes_the_verdict_when_the_model_stalls(monkeypatch):
 
     class FakeSession:
         async def send_tool_response(self, function_responses):
+            pass
+
+        async def send_context_update(self, system_instruction=None, tools=None):
             pass
 
         async def send_client_content(self, turns, turn_complete):
@@ -275,6 +321,9 @@ def test_no_verdict_push_when_the_agent_is_already_speaking(monkeypatch):
         async def send_tool_response(self, function_responses):
             pass
 
+        async def send_context_update(self, system_instruction=None, tools=None):
+            pass
+
         async def send_client_content(self, turns, turn_complete):
             injected.append(turns)
 
@@ -290,3 +339,112 @@ def test_no_verdict_push_when_the_agent_is_already_speaking(monkeypatch):
 
     run(go())
     assert injected == []
+
+
+def test_a_recheck_that_changes_the_evidence_carries_the_new_verdict():
+    """Live eval: after "maine pay kiya tha" the model re-checked billing but never re-assessed, so it couldn't
+    give the SOP-03 time. A re-check after a verdict now runs the rules again and hands back the new verdict."""
+    async def go():
+        c = await billing_call()
+        assert ledger.get(c.case_id)["verdict"]["fault_class"] == "account_billing"
+        isp.sim_payment("HY20481733")
+        c.heard_caller()  # "maine pay kiya tha"
+        r = await c.run_tool("check_account", {}, "again")
+        assert "processing" in " ".join(r["verdict_now"]["reasons"]) and "30 minutes" in r["verdict_now"]["next_step"]
+        same = await c.run_tool("check_line", {}, "line")  # nothing new on the line: no verdict attached
+        assert "verdict_now" not in same
+    run(go())
+
+
+def test_a_readback_that_continues_the_agents_sentence_still_counts():
+    """Live eval (undo): the agent was already saying "Theek hai, main cancel kar raha hoon…" when the system asked
+    for the read-back; the caller's "haan, cancel karo" was refused and the agent asked again."""
+    async def go():
+        c = await billing_call()
+        c.agent_spoke(4800)  # the agent starts talking…
+        assert (await c.run_tool("request_reactivation", {}, "2"))["readback_required"]
+        c.agent_spoke(4800)  # …and reads it back in the same breath (no new turn)
+        c.heard_caller()  # "haan, sahi hai"
+        assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3"))["ok"]
+    run(go())
+
+
+
+def test_half_an_id_makes_the_agent_wait_not_say_not_found():
+    async def go():
+        c, _ = new_call()
+        r = await c.run_tool("find_customer", {"customer_id": "HY 2048"}, "1")
+        assert r["incomplete"] and r["heard"] == "HY2048" and "ji" in r["say"]
+        assert (await c.run_tool("find_customer", {"mobile": "63042"}, "2"))["incomplete"]
+        bad = await c.run_tool("find_customer", {"customer_id": "HY99999999"}, "3")  # complete but wrong: say so
+        assert bad["found"] is False and "incomplete" not in bad
+        assert (await c.run_tool("find_customer", {"customer_id": "HY20481733"}, "4"))["found"]
+    run(go())
+
+
+def test_a_noisy_near_miss_needs_the_callers_name_and_code_checks_it():
+    """Live eval at 5 dB TV: "AL7781339" for KL77813390, "H56203991" for HY62039915."""
+    assert [c["id"] for c in isp.near_customers("AL7781339")] == ["KL77813390"]
+    assert [c["id"] for c in isp.near_customers("H56203991")] == ["HY62039915"]
+    assert [c["id"] for c in isp.near_customers(mobile="6304229100")] == ["TS44661234"]
+    assert isp.near_customers("ZZ00000000") == []
+    assert isp.name_matches("Lakshmi", "Lakshmi Narayanan") and isp.name_matches("lakshmi narayan", "Lakshmi Narayanan")
+    assert not isp.name_matches("Rahul Verma", "Lakshmi Narayanan")
+
+    async def go():
+        c, _ = new_call()
+        first = await c.run_tool("find_customer", {"customer_id": "AL7781339"}, "1")  # looks unfinished: wait first
+        assert first.get("incomplete")
+        ask = await c.run_tool("find_customer", {"customer_id": "AL7781339"}, "2")
+        assert ask["name_check"] and "Lakshmi" not in json.dumps(ask)  # never leaks the account's name
+        wrong = await c.run_tool("find_customer", {"customer_id": "AL7781339", "caller_name": "Rahul"}, "3")
+        assert wrong["found"] is False and c.customer_id is None
+        ok = await c.run_tool("find_customer", {"customer_id": "AL7781339", "caller_name": "Lakshmi"}, "4")
+        assert ok["found"] and c.customer_id == "KL77813390"
+    run(go())
+
+
+def test_a_readback_spoken_with_the_tool_call_counts_but_an_earlier_yes_does_not():
+    """Live eval (undo): the agent said "cancel kar raha hoon, sahi hai?" in the same breath as calling the tool, then
+    asked a second time; the caller's "haan, cancel karo" in between should have been enough."""
+    async def go():
+        c = await billing_call()
+        c.heard_caller()  # "haan, reactivate kar do" (a yes to the offer, before any read-back)
+        c.agent_spoke(4800)  # the agent reads back while calling the tool
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "2")
+        assert r["readback_required"]  # the earlier yes doesn't count
+        await asyncio.sleep(0.01)
+        c.heard_caller()  # "haan, sahi hai"
+        assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3"))["ok"]
+    run(go())
+
+
+def test_closing_a_home_fix_needs_the_network_to_show_the_line_up():
+    async def go():
+        c, _ = new_call()
+        await c.run_tool("find_customer", {"customer_id": "HY39100581"}, "1")
+        ledger.update(c.case_id, verdict={"fault_class": "customer_side", "confidence": "medium", "reasons": []})
+        await isp.sim_unplug("HY39100581")
+        refused = await c.run_tool("close_case", {"resolution": "fixed"}, "2")
+        assert refused["ok"] is False and ledger.get(c.case_id)["status"] != "closed"
+        await isp.sim_replug("HY39100581")
+        assert (await c.run_tool("close_case", {"resolution": "fixed"}, "3"))["ok"]
+        tests = [e for e in ledger.get(c.case_id)["entries"] if e["kind"] == "test"]
+        assert [t["data"]["result"] for t in tests] == ["fail", "pass"]
+    run(go())
+
+
+def test_the_verdict_is_recorded_when_the_checks_are_in_even_if_the_model_never_asks():
+    """Live eval (Tamil): the agent told the caller about the outage straight from the checks and never called
+    assess_case, so the ledger had no verdict."""
+    async def go():
+        c, _ = new_call()
+        await c.run_tool("find_customer", {"customer_id": "KL77813390"}, "1")
+        for t in ("check_line", "check_account", "check_area_outage"):
+            await c.run_tool(t, {}, t)
+        case = ledger.get(c.case_id)
+        assert case["verdict"]["fault_class"] == "area_outage" and c.stage == "outage"
+        assert sum(e["kind"] == "verdict" for e in case["entries"]) == 1
+        await c.run_tool("assess_case", {}, "2")  # the model asking afterwards doesn't add a second verdict
+        assert sum(e["kind"] == "verdict" for e in ledger.get(c.case_id)["entries"]) == 1
+    run(go())

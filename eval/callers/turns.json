@@ -110,5 +110,197 @@
     "seconds": 2.6,
     "heard": "Ahan, camera router ki taraf kar diya hai.",
     "attempts": 1
+  },
+  "dispute_paid": {
+    "voice": "Kore",
+    "text": "Arre, maine pay kiya tha! Abhi UPI se kiya.",
+    "rate": 24000,
+    "seconds": 3.4,
+    "heard": "Arey maine pay kiya tha, abhi UPI se kiya",
+    "attempts": 1
+  },
+  "how_long": {
+    "voice": "Kore",
+    "text": "Kitni der lagegi chalu hone mein?",
+    "rate": 24000,
+    "seconds": 2.4,
+    "heard": "kitni der lagegi chalu hone mein",
+    "attempts": 1
+  },
+  "yes_correct": {
+    "voice": "Kore",
+    "text": "Haan, sahi hai.",
+    "rate": 24000,
+    "seconds": 1.8,
+    "heard": "Haan, sahi hai.",
+    "attempts": 1
+  },
+  "cancel_it": {
+    "voice": "Kore",
+    "text": "Nahi ruko, woh cancel kar do, main pehle bank se baat karunga.",
+    "rate": 24000,
+    "seconds": 4.4,
+    "heard": "Nahi ruko, wo cancel kar do. Main pehle bank se baat karunga.",
+    "attempts": 1
+  },
+  "yes_cancel": {
+    "voice": "Kore",
+    "text": "Haan, cancel karo.",
+    "rate": 24000,
+    "seconds": 1.7,
+    "heard": "Haan, cancel karo.",
+    "attempts": 1
+  },
+  "tamil_complaint": {
+    "voice": "Charon",
+    "text": "Vanakkam, nethu night-la irundhu internet varala.",
+    "rate": 24000,
+    "seconds": 3.7,
+    "heard": "Vanakkam. Nethu night la irundhu internet varala.",
+    "attempts": 1
+  },
+  "tamil_id": {
+    "voice": "Charon",
+    "text": "En customer ID K L, seven seven eight one, three three nine zero.",
+    "rate": 24000,
+    "seconds": 7.5,
+    "heard": "and customer ID KL 7781 3390",
+    "attempts": 1
+  },
+  "tamil_compensation": {
+    "voice": "Charon",
+    "text": "Oru naal mela aana compensation kidaikuma?",
+    "rate": 24000,
+    "seconds": 3.1,
+    "heard": "Oru naal mela aana compensation kedaikkuma?",
+    "attempts": 1
+  },
+  "angry_down": {
+    "voice": "Puck",
+    "text": "Teen din se internet band hai, koi sunta hi nahi!",
+    "rate": 24000,
+    "seconds": 3.5,
+    "heard": "teen din se internet band hai koi sunta hi nahi",
+    "attempts": 1
+  },
+  "want_human": {
+    "voice": "Puck",
+    "text": "Mujhe kisi insaan se baat karni hai, abhi!",
+    "rate": 24000,
+    "seconds": 3.0,
+    "heard": "Mujhe kisi insaan se baat karni hai, abhi.",
+    "attempts": 1
+  },
+  "building_complaint": {
+    "voice": "Leda",
+    "text": "Internet achanak band ho gaya, router pe laal batti jal rahi hai. Technician bhejo.",
+    "rate": 24000,
+    "seconds": 5.6,
+    "heard": "Internet achanak band ho gaya. Router pe laal batti jal rahi hai. Technician bhejo.",
+    "attempts": 1
+  },
+  "id_anjali": {
+    "voice": "Leda",
+    "text": "Customer ID H Y, five one two zero, seven seven four four.",
+    "rate": 24000,
+    "seconds": 7.0,
+    "heard": "Customer ID, HY51207744.",
+    "attempts": 1
+  },
+  "do_i_need": {
+    "voice": "Leda",
+    "text": "Toh mujhe kuch karna padega kya?",
+    "rate": 24000,
+    "seconds": 2.4,
+    "heard": "Toh mujhe kuch karna padega kya",
+    "attempts": 1
+  },
+  "repeat_complaint": {
+    "voice": "Fenrir",
+    "text": "Internet phir se band ho gaya, LOS laal ho rahi hai.",
+    "rate": 24000,
+    "seconds": 4.0,
+    "heard": "Internet phir se band ho gaya. LOS laal ho rahi hai.",
+    "attempts": 1
+  },
+  "id_rajesh": {
+    "voice": "Fenrir",
+    "text": "Customer ID H Y, six two zero three, nine nine one five.",
+    "rate": 24000,
+    "seconds": 6.9,
+    "heard": "Customer ID HY 6203 9915",
+    "attempts": 1
+  },
+  "again_cable": {
+    "voice": "Fenrir",
+    "text": "Phir se cable nikal ke laga doon kya?",
+    "rate": 24000,
+    "seconds": 2.3,
+    "heard": "Phir se cable nikaal ke laga doon kya?",
+    "attempts": 1
+  },
+  "noise_tv": {
+    "voice": "Orus",
+    "text": "Aaj ki taaza khabar. Shehar mein baarish ke kaaran kai ilaakon mein traffic dheema raha, aur mausam vibhaag ne kal ke liye bhi chetavani jaari ki hai.",
+    "rate": 24000,
+    "seconds": 9.4,
+    "heard": "Aaj ki taaza khabar, shahar mein baarish ke kaaran kayi ilaakon mein traffic dheema raha aur mausam vibhaag ne kal ke liye bhi chetaavni jaari ki hai.",
+    "attempts": 1
+  },
+  "name_reddy": {
+    "voice": "Kore",
+    "text": "Mera naam Venkata Ramana Reddy hai.",
+    "rate": 24000,
+    "seconds": 2.8,
+    "heard": "Mera naam Venkataramana Reddy hai",
+    "attempts": 1
+  },
+  "name_irfan": {
+    "voice": "Puck",
+    "text": "Mera naam Mohammed Irfan hai.",
+    "rate": 24000,
+    "seconds": 2.6,
+    "heard": "Mera naam Muhammad Irfan hai",
+    "attempts": 1
+  },
+  "name_sravani": {
+    "voice": "Aoede",
+    "text": "Mera naam Sravani Kodali hai.",
+    "rate": 24000,
+    "seconds": 2.8,
+    "heard": "Mera naam Shravani Kodali hai.",
+    "attempts": 1
+  },
+  "name_lakshmi": {
+    "voice": "Charon",
+    "text": "En peyar Lakshmi Prasanna Naidu.",
+    "rate": 24000,
+    "seconds": 2.2,
+    "heard": "En peyar Lakshmi Prasanna Naidu",
+    "attempts": 1
+  },
+  "name_anjali": {
+    "voice": "Leda",
+    "text": "Mera naam Anjali Sharma hai.",
+    "rate": 24000,
+    "seconds": 2.4,
+    "heard": "Mera naam Anjali Sharma hai.",
+    "attempts": 1
+  },
+  "name_rajesh": {
+    "voice": "Fenrir",
+    "text": "Mera naam Rajesh Kumar hai.",
+    "rate": 24000,
+    "seconds": 2.2,
+    "heard": "Mera naam Rajesh Kumar hai.",
+    "attempts": 1
+  },
+  "cid_yes": {
+    "voice": "Kore",
+    "text": "Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo.",
+    "rate": 24000,
+    "seconds": 4.8,
+    "heard": "Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo.",
+    "attempts": 1
   }
 }

@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from google.genai import types
 
 from . import call as calls
-from . import isp, ledger
+from . import audio, insights, isp, knowledge, ledger, ops_client
 from .store import store
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -45,6 +46,10 @@ def _check(code: str | None) -> None:
 async def _seed_if_empty() -> None:
     if not store().get("customers", "HY20481733"):
         isp.seed()
+    if knowledge.backend() == "agent_search":  # fetch credentials now, not on the first caller's question
+        asyncio.get_running_loop().run_in_executor(None, knowledge._token)
+    if os.environ.get("GOOGLE_CLOUD_PROJECT") and os.environ.get("SABOOT_WARM_INSIGHTS", "1") == "1":
+        asyncio.get_running_loop().run_in_executor(None, lambda: insights.themes(wait=True))  # page opens warm
 
 
 @app.get("/")
@@ -57,6 +62,23 @@ async def dispatcher() -> FileResponse:
     return FileResponse(WEB / "dispatcher.html")
 
 
+@app.get("/insights")
+async def insights_page() -> FileResponse:
+    return FileResponse(WEB / "insights.html")
+
+
+@app.get("/api/insights")
+async def insights_summary(request: Request) -> JSONResponse:
+    _check(request.headers.get("x-demo-code") or request.query_params.get("code"))
+    return JSONResponse(insights.summary(dict(request.query_params)))
+
+
+@app.get("/api/insights/themes")
+async def insights_themes(request: Request) -> JSONResponse:
+    _check(request.headers.get("x-demo-code") or request.query_params.get("code"))
+    return JSONResponse(await asyncio.to_thread(insights.themes))
+
+
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     return {"ok": True, "live_model": calls.LIVE_MODEL}
@@ -65,10 +87,69 @@ async def health() -> dict[str, Any]:
 @app.get("/api/cases")
 async def cases(request: Request) -> JSONResponse:
     _check(request.headers.get("x-demo-code") or request.query_params.get("code"))
-    rows = sorted(store().list("cases"), key=lambda c: c.get("opened", ""), reverse=True)[:25]
+    status, area = request.query_params.get("status"), request.query_params.get("area")
+    rows = sorted(store().list("cases"), key=lambda c: c.get("opened", ""), reverse=True)
     for r in rows:
         r["live"] = r["id"] in calls.ACTIVE
-    return JSONResponse(rows)
+        cust = (store().get("customers", r["customer_id"]) if r.get("customer_id") else None) or {}
+        r["area"], r["customer_name"] = cust.get("area"), cust.get("name")
+    if status:
+        rows = [r for r in rows if r.get("status") == status]
+    if area:
+        rows = [r for r in rows if (r.get("area") or "") == area.lower()]
+    return JSONResponse(rows[:25])
+
+
+@app.get("/api/cases/{case_id}")
+async def one_case(case_id: str, request: Request) -> JSONResponse:
+    _check(request.headers.get("x-demo-code") or request.query_params.get("code"))
+    c = store().get("cases", case_id)
+    if not c:
+        raise HTTPException(404, "no such case")
+    return JSONResponse({**c, "id": case_id, "live": case_id in calls.ACTIVE})
+
+
+# ---------- Network Ops (used by the Network Ops agent and the NOC console) ----------
+@app.get("/api/network/health")
+async def network_health(request: Request) -> JSONResponse:
+    _check(request.headers.get("x-demo-code") or request.query_params.get("code"))
+    return JSONResponse(isp.area_health())
+
+
+@app.post("/api/network/proposals")
+async def network_propose(request: Request) -> dict[str, Any]:
+    _check(request.headers.get("x-demo-code"))
+    b = await request.json()
+    if b.get("building_id") not in isp.BUILDINGS:
+        raise HTTPException(404, "unknown building")
+    return isp.propose_outage(b["building_id"], str(b.get("summary", ""))[:300], str(b.get("source", "network ops agent"))[:80])
+
+
+@app.post("/api/network/outages")
+async def network_declare(request: Request) -> dict[str, Any]:
+    """Declaring an outage is a human decision: approved_by names the NOC person who confirmed it."""
+    _check(request.headers.get("x-demo-code"))
+    b = await request.json()
+    if b.get("building_id") not in isp.BUILDINGS:
+        raise HTTPException(404, "unknown building")
+    if not str(b.get("approved_by", "")).strip():
+        raise HTTPException(400, "approved_by (the NOC person who confirmed) is required")
+    return isp.declare_outage(b["building_id"], str(b["approved_by"])[:80], str(b.get("cause", "building splitter fault"))[:200],
+                              str(b.get("eta", "within 4 hours"))[:80])
+
+
+@app.post("/api/agents/{agent}/ask")
+async def ask_agent(agent: str, request: Request) -> dict[str, Any]:
+    """Console chat with the back-office agents over A2A (the same agents Gemini Enterprise talks to)."""
+    _check(request.headers.get("x-demo-code"))
+    url = {"dispatch": os.environ.get("OPS_DISPATCH_A2A_URL"), "network": os.environ.get("OPS_NETWORK_A2A_URL")}.get(agent)
+    if not url:
+        raise HTTPException(503, f"the {agent} agent is not configured (set OPS_{agent.upper()}_A2A_URL)")
+    text = str((await request.json()).get("text", ""))[:1000]
+    try:
+        return {"ok": True, "reply": await ops_client.ask(url, text, timeout_s=60)}  # a person is waiting, not a caller
+    except Exception as e:
+        return {"ok": False, "reply": f"agent unavailable: {type(e).__name__}"}
 
 
 @app.post("/api/cases/{case_id}/decision")
@@ -76,12 +157,22 @@ async def decide(case_id: str, request: Request) -> dict[str, Any]:
     _check(request.headers.get("x-demo-code"))
     body = await request.json()
     approved, note = bool(body.get("approved")), str(body.get("note", ""))[:200]
+    if body.get("by"):
+        note = f"{note} (decided by {str(body['by'])[:60]})".strip()
     live = calls.ACTIVE.get(case_id)
     if live:
         await live.on_decision(approved, note)
     else:
         ledger.update(case_id, status="dispatched" if approved else "visit_declined", dispatch_decision={"approved": approved, "note": note, "at": isp.now()})
     return {"ok": True, "live": bool(live)}
+
+
+@app.post("/api/sim/building/{building_id}/fault")
+async def sim_building(building_id: str, request: Request) -> dict[str, Any]:
+    _check(request.headers.get("x-demo-code"))
+    if building_id not in isp.BUILDINGS:
+        raise HTTPException(404)
+    return await isp.sim_building_fault(building_id)
 
 
 @app.post("/api/sim/{customer_id}/{event}")
@@ -121,6 +212,8 @@ async def ws_call(ws: WebSocket) -> None:
             await ws.send_bytes(pcm)
 
     call = calls.Call(send, send_audio)
+    # Caller ID: on a phone line (SIP) the number arrives with the call; the web demo passes ?from=. Digits only.
+    caller_number = "".join(ch for ch in ws.query_params.get("from", "") if ch.isdigit())[-10:]
     await send({"type": "case", "case_id": call.case_id, "model": calls.LIVE_MODEL})
     client = calls.live_client()
     closed = asyncio.Event()
@@ -132,13 +225,23 @@ async def ws_call(ws: WebSocket) -> None:
                 if msg.get("type") == "websocket.disconnect":
                     break
                 if msg.get("bytes") is not None and call.session:
-                    await call.session.send_realtime_input(audio=types.Blob(data=msg["bytes"], mime_type="audio/pcm;rate=16000"))
+                    if gate:  # barge-in over the agent needs deliberate speech
+                        gate.agent_talking = call.playback_end > time.monotonic() or time.monotonic() - call.last_agent_audio_at < 0.3
+                    pcm = gate.process(msg["bytes"]) if gate else msg["bytes"]  # turn a talking TV down (audio.py)
+                    end = False
+                    if pauser and gate:  # don't stream (and pay for) silence between utterances
+                        pcm, end = pauser.step(pcm, gate.is_open)
+                    if pcm:
+                        await call.session.send_realtime_input(audio=types.Blob(data=pcm, mime_type="audio/pcm;rate=16000"))
+                    if end:
+                        await call.session.send_realtime_input(audio_stream_end=True)
                 elif msg.get("text"):
                     ev = json.loads(msg["text"])
                     if ev.get("type") == "photo":
                         asyncio.create_task(call.on_photo(base64.b64decode(ev["data"])))
                     elif ev.get("type") == "text" and call.session:
                         call.heard_caller()
+                        call.add_transcript("caller", ev["text"])
                         await call.session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=ev["text"])]), turn_complete=True)
                     elif ev.get("type") == "end":
                         break
@@ -147,19 +250,19 @@ async def ws_call(ws: WebSocket) -> None:
         finally:
             closed.set()
 
+    gate = audio.NearFieldGate() if audio.ENABLED else None
+    pauser = audio.StreamPauser() if audio.PAUSE_STREAM else None
     reader = asyncio.create_task(from_browser())
     first = True
     try:
         while not closed.is_set():
             # (re)connect: Live sessions are rotated by the server; resume with the last handle
-            async with client.aio.live.connect(model=calls.LIVE_MODEL, config=calls.live_config(call.resume_handle)) as session:
+            async with client.aio.live.connect(model=calls.LIVE_MODEL, config=calls.live_config(call.resume_handle, call.stage, call.waiting_tools(), call.facts())) as session:
                 call.session = session
                 if first:
                     first = False
                     await session.send_client_content(
-                        turns=types.Content(role="user", parts=[types.Part(text="[call connected] Greet the caller in one short Hindi sentence and ask what the problem is.")]),
-                        turn_complete=True,
-                    )
+                        turns=types.Content(role="user", parts=[types.Part(text=_greeting(caller_number))]), turn_complete=True)
                 pump = asyncio.create_task(_pump_forever(call))
                 waiter = asyncio.create_task(closed.wait())
                 done, _ = await asyncio.wait({pump, waiter}, return_when=asyncio.FIRST_COMPLETED)
@@ -182,6 +285,19 @@ async def ws_call(ws: WebSocket) -> None:
             await ws.close()
         except Exception:
             pass
+
+
+def _greeting(caller_number: str) -> str:
+    """The first instruction. If the caller's number is a registered mobile, the agent greets them by first name and
+    asks them to confirm, so nobody has to read out a ten-character ID in a noisy room (the caller still confirms:
+    caller ID alone can be spoofed)."""
+    c = isp.find_customer(mobile=caller_number) if len(caller_number) == 10 else None
+    if not c:
+        return "[call connected] Greet the caller in one short Hindi sentence and ask what the problem is."
+    first = c["name"].split()[0]
+    return (f"[call connected from {caller_number}, the registered mobile of {first} ({c['locality']})] Greet them in one short "
+            f"Hindi sentence by first name and ask them to confirm it's them ('{first} ji bol rahe hain?') and what the problem "
+            f"is. When they confirm, call find_customer with mobile {caller_number}. If they say no, ask for their customer ID.")
 
 
 async def _pump_forever(call: calls.Call) -> None:

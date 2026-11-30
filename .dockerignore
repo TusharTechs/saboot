@@ -5,6 +5,7 @@ eval
 scripts
 tests
 *.md
+!knowledge/*.md
 .env
 .env.*
 .pytest_cache

@@ -27,7 +27,8 @@ async function start() {
   src.connect(node);
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws/call?code=${encodeURIComponent(code())}`);
+  const from = $("from") ? $("from").value : "";
+  ws = new WebSocket(`${proto}://${location.host}/ws/call?code=${encodeURIComponent(code())}${from ? "&from=" + from : ""}`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     setStatus("Live · speak naturally");
@@ -95,6 +96,13 @@ function onEvent(ev) {
     case "dispatch_requested": setStatus("Waiting for a dispatcher to approve the technician visit…"); break;
     case "handoff": setStatus("Handed to a LineOne specialist with the full case."); break;
     case "language": $("language").textContent = ev.language; break;
+    case "stage": $("stage").textContent = ev.stage.replace("_", " "); break;
+    case "cost": {
+      const el = $("cost");
+      el.textContent = `₹${ev.inr.toFixed(2)} · ₹${ev.inr_per_min.toFixed(2)}/min`;
+      el.title = `${ev.turns} model turns · ${Object.entries(ev.tokens).map(([k, v]) => `${k} ${v}`).join(" · ")}`;
+      break;
+    }
     case "notice": setStatus(ev.text); break;
     case "error": setStatus(ev.text); break;
   }
@@ -209,6 +217,12 @@ for (const b of document.querySelectorAll("[data-sim]")) {
     await fetch(`/api/sim/${customerId}/${b.dataset.sim}`, { method: "POST", headers: { "x-demo-code": code() } });
   });
 }
+for (const b of document.querySelectorAll("[data-setup]")) {  // set up the line before anyone is identified
+  b.addEventListener("click", async () => {
+    const r = await fetch(b.dataset.setup, { method: "POST", headers: { "x-demo-code": code() } });
+    setStatus(r.ok ? `${b.textContent}: done.` : `${b.textContent}: failed (${r.status}).`);
+  });
+}
 $("reset").addEventListener("click", async () => {
   await fetch("/api/reset", { method: "POST", headers: { "x-demo-code": code() } });
   setStatus("Demo data reset.");
@@ -219,6 +233,7 @@ function resetUi() {
   $("ledger").replaceChildren();
   $("customer").textContent = "";
   $("latency").textContent = "–";
+  $("stage").textContent = $("cost").textContent = "–";
   $("language").textContent = "–";
   $("photo-status").hidden = true;
   agentLi = callerLi = null;

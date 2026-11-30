@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saboot · Insights</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">स</span>
+        <div>
+          <h1>Insights &amp; ROI</h1>
+          <p>What callers needed this week, what it cost, and what it saved.</p>
+        </div>
+      </div>
+      <a class="link" href="/dispatcher">Dispatcher console</a>
+    </header>
+    <main class="insights">
+      <p id="basis" class="ledger-sub">Loading…</p>
+
+      <section class="tiles" aria-label="Headline numbers">
+        <div class="tile"><span>Calls this week</span><strong id="t-calls">–</strong><em id="t-calls-sub"></em></div>
+        <div class="tile"><span>Closed on the call</span><strong id="t-fcr">–</strong><em id="t-fcr-sub"></em></div>
+        <div class="tile"><span>AI cost per minute</span><strong id="t-min">–</strong><em id="t-min-sub"></em></div>
+        <div class="tile"><span>AI cost per resolved call</span><strong id="t-res">–</strong><em id="t-res-sub"></em></div>
+        <div class="tile hero"><span>Net saved this week</span><strong id="t-net">–</strong><em id="t-net-sub"></em></div>
+      </section>
+
+      <section class="panel">
+        <h2>Your numbers</h2>
+        <p class="ledger-sub">Savings depend on what a visit and an agent minute cost you. Change them; the counts and AI cost are measured.</p>
+        <form id="assume" class="assume">
+          <label>Technician visit (₹)<input name="truck_roll_inr" type="number" min="0" step="50" /></label>
+          <label>Share of "no internet" calls that became a visit before<input name="dispatch_rate_before" type="number" min="0" max="1" step="0.05" /></label>
+          <label>Human agent minute (₹)<input name="agent_inr_per_min" type="number" min="0" step="0.5" /></label>
+        </form>
+      </section>
+
+      <div class="ins-grid">
+        <section class="panel">
+          <h2>Flagged clusters</h2>
+          <p class="ledger-sub">Calls bunched in time: one place with one fault, or one cause across the city. Found by rules.</p>
+          <ul id="clusters" class="clusters"><li class="empty">Loading…</li></ul>
+        </section>
+        <section class="panel">
+          <h2>Recurring themes</h2>
+          <p class="ledger-sub" id="themes-sub">Written by Gemini from this week's cases.</p>
+          <ol id="themes" class="themes"><li class="empty">Reading the week's calls…</li></ol>
+        </section>
+      </div>
+
+      <div class="ins-grid three">
+        <section class="panel"><h2>What it was</h2><div id="by-fault" class="bars" role="list"></div></section>
+        <section class="panel"><h2>Language</h2><div id="by-language" class="bars" role="list"></div></section>
+        <section class="panel"><h2>Calls per day</h2><div id="by-day" class="cols" role="list"></div></section>
+      </div>
+    </main>
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+    <script>
+      const code = (() => { try { const u = new URLSearchParams(location.search).get("code"); if (u) localStorage.setItem("saboot-code", u); return u || localStorage.getItem("saboot-code") || ""; } catch { return ""; } })();
+      const $ = (id) => document.getElementById(id);
+      const inr = (v) => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 });
+      const label = (k) => k.replaceAll("_", " ");
+      const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+      const tip = $("tip");
+      function hover(node, text) {
+        node.addEventListener("pointermove", (e) => { tip.textContent = text; tip.hidden = false; tip.style.left = `${e.clientX + 12}px`; tip.style.top = `${e.clientY + 12}px`; });
+        node.addEventListener("pointerleave", () => { tip.hidden = true; });
+        node.tabIndex = 0; node.setAttribute("aria-label", text);
+        node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); tip.textContent = text; tip.hidden = false; tip.style.left = `${r.left}px`; tip.style.top = `${r.bottom + 6}px`; });
+        node.addEventListener("blur", () => { tip.hidden = true; });
+      }
+      function bars(root, data, total) {
+        const max = Math.max(...Object.values(data), 1);
+        root.replaceChildren(...Object.entries(data).map(([k, v]) => {
+          const row = el("div", "bar"); row.setAttribute("role", "listitem");
+          const track = el("div", "track"), fill = el("div", "fill");
+          fill.style.width = `${(v / max) * 100}%`;
+          track.append(fill);
+          row.append(el("span", "k", label(k)), track, el("span", "v", String(v)));
+          hover(row, `${label(k)}: ${v} calls (${Math.round((v / total) * 100)}%)`);
+          return row;
+        }));
+      }
+      function cols(root, data) {
+        const max = Math.max(...Object.values(data), 1);
+        root.replaceChildren(...Object.entries(data).map(([day, v]) => {
+          const c = el("div", "col"); c.setAttribute("role", "listitem");
+          const fill = el("div", "fill"); fill.style.height = `${(v / max) * 100}%`;
+          const d = new Date(day + "T00:00:00");
+          c.append(el("span", "v", String(v)), el("div", "track", null), el("span", "k", d.toLocaleDateString("en-IN", { weekday: "short" })));
+          c.querySelector(".track").append(fill);
+          hover(c, `${d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}: ${v} calls`);
+          return c;
+        }));
+      }
+      let timer;
+      async function load() {
+        const q = new URLSearchParams(new FormData($("assume")));
+        for (const [k, v] of [...q]) if (v === "") q.delete(k);
+        const r = await fetch(`/api/insights?${q}`, { headers: { "x-demo-code": code } });
+        if (!r.ok) { $("basis").textContent = "Add ?code=… to the link to see insights."; return; }
+        const s = await r.json();
+        for (const [k, v] of Object.entries(s.assumptions)) { const i = $("assume").elements[k]; if (i && document.activeElement !== i) i.value = v; }
+        $("basis").textContent = `${s.calls} calls: ${s.seeded_calls} from a synthetic demo week plus ${s.live_calls} live demo calls. AI cost is measured per call from the Live API's token counts.`;
+        $("t-calls").textContent = s.calls;
+        $("t-calls-sub").textContent = `${s.dispatched} technician visits · ${s.handoffs} to a person`;
+        $("t-fcr").textContent = s.fcr == null ? "–" : `${Math.round(s.fcr * 100)}%`;
+        $("t-fcr-sub").textContent = `${s.visits_not_needed} calls needed no technician`;
+        $("t-min").textContent = inr(s.ai_inr_per_min);
+        $("t-min-sub").textContent = `${inr(s.ai_inr_per_call)} per call · target ₹2/min`;
+        $("t-res").textContent = inr(s.ai_inr_per_resolved);
+        $("t-res-sub").textContent = `${inr(s.ai_cost_inr)} for ${s.ai_minutes} min of calls`;
+        $("t-net").textContent = inr(s.net_saved_inr);
+        $("t-net-sub").textContent = `${inr(s.saved_visits_inr)} visits + ${inr(s.saved_agent_inr)} agent time − ${inr(s.ai_cost_inr)} AI`;
+        bars($("by-fault"), s.by_fault, s.calls);
+        bars($("by-language"), s.by_language, s.calls);
+        cols($("by-day"), s.by_day);
+        $("clusters").replaceChildren(...(s.clusters.length ? s.clusters.map((c) => {
+          const li = el("li", "cluster");
+          li.append(el("span", "pill awaiting_approval", c.kind === "place" ? "⚠ place" : "⚠ citywide"),
+            el("div", "txt", `${c.calls} calls · ${label(c.fault)} · ${c.where}`),
+            el("div", "src", `within 3 hours from ${new Date(c.from).toLocaleString("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" })}`));
+          return li;
+        }) : [el("li", "empty", "No clusters this week.")]));
+      }
+      async function loadThemes() {
+        const r = await fetch("/api/insights/themes", { headers: { "x-demo-code": code } });
+        if (!r.ok) return;
+        const t = await r.json();
+        $("themes-sub").textContent = `Written by ${t.model} from ${t.calls} cases. Counts are its reading; the tiles above are exact.`;
+        $("themes").replaceChildren(...(t.themes.length ? t.themes.map((x) => {
+          const li = el("li");
+          li.append(el("strong", "", `${x.title} `), el("span", "src", `${x.calls} calls`), el("div", "txt", x.action));
+          return li;
+        }) : [el("li", "empty", t.error ? `Themes unavailable (${t.error}).` : "Nothing recurring.")]));
+      }
+      $("assume").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+      load(); loadThemes();
+    </script>
+  </body>
+</html>
