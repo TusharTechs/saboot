@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1010" width="1600" height="1010" font-family="-apple-system, Segoe UI, Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9db5ad"/></marker><radialGradient id="g1" cx="0" cy="0" r="1"><stop offset="0" stop-color="#124a3a"/><stop offset="1" stop-color="#07110e" stop-opacity="0"/></radialGradient><radialGradient id="g2" cx="1" cy="1" r="1"><stop offset="0" stop-color="#14284f"/><stop offset="1" stop-color="#07110e" stop-opacity="0"/></radialGradient></defs>
+<rect width="1600" height="1010" fill="#07110e"/><rect width="1600" height="1010" fill="url(#g1)"/><rect width="1600" height="1010" fill="url(#g2)"/>
+<text x="40" y="48" font-size="26" fill="#eef7f3" font-weight="800" text-anchor="start">Saboot · architecture</text>
+<text x="330" y="48" font-size="17" fill="#7fd8bf" font-weight="600" text-anchor="start">Gemini talks · code decides what&#x27;s true · agents propose, people decide</text>
+<text x="40" y="100" font-size="13" fill="#9db5ad" font-weight="700" text-anchor="start">CALLERS</text>
+<rect x="40" y="112" width="250" height="112" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="56" y="140" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Caller app (browser)</text>
+<text x="56" y="164" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">mic 16 kHz · speaker 24 kHz</text>
+<text x="56" y="185" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">camera 1 fps · router photo</text>
+<text x="56" y="206" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">reply-time &amp; ₹ cost meters</text>
+<rect x="40" y="242" width="250" height="92" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="56" y="270" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Phone line</text>
+<text x="56" y="294" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">Twilio Media Streams</text>
+<text x="56" y="315" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">8 kHz μ-law · caller ID</text>
+<text x="40" y="560" font-size="13" fill="#9db5ad" font-weight="700" text-anchor="start">STAFF</text>
+<rect x="40" y="572" width="250" height="112" rx="12" fill="#0e1d19" stroke="#fbbc05" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="56" y="600" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Dispatcher &amp; NOC console</text>
+<text x="56" y="624" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">approve technician visits</text>
+<text x="56" y="645" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">declare outages (named human)</text>
+<text x="56" y="666" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">ask the agents</text>
+<rect x="40" y="702" width="250" height="92" rx="12" fill="#0e1d19" stroke="#fbbc05" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="56" y="730" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Insights &amp; ROI</text>
+<text x="56" y="754" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">₹ per call, avoided visits</text>
+<text x="56" y="775" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">clusters · Gemini themes</text>
+<rect x="40" y="812" width="250" height="134" rx="12" fill="#0e1d19" stroke="#c58af9" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="56" y="840" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Gemini Enterprise app</text>
+<text x="56" y="864" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">staff chat with Saboot Dispatch</text>
+<text x="56" y="885" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">and Saboot Network Ops,</text>
+<text x="56" y="906" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">registered as A2A agents;</text>
+<text x="56" y="927" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">its identity holds run.invoker</text>
+<rect x="350" y="84" width="660" height="620" rx="18" fill="none" stroke="#19b892" stroke-dasharray="6 6" stroke-opacity=".7" stroke-width="1.5"/>
+<text x="368" y="110" font-size="14" fill="#19b892" font-weight="700" text-anchor="start">CLOUD RUN · saboot (FastAPI, us-east4, public, access code)</text>
+<rect x="372" y="120" width="616" height="92" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="148" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Live bridge</text>
+<text x="388" y="172" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">near-field noise gate (TV, neighbours) · barge-in stops playback</text>
+<text x="388" y="193" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">reply time measured on the server from the gate</text>
+<rect x="372" y="228" width="616" height="114" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="256" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Call orchestrator (call.py)</text>
+<text x="388" y="280" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">17 tools, 9 NON_BLOCKING · replies batched · SILENT / WHEN_IDLE scheduling</text>
+<text x="388" y="301" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">prompt cards: base + 1 stage card, swapped mid-call with send_context_update</text>
+<text x="388" y="322" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">caller-ID hold · alarms let the agent speak first · interim answers</text>
+<rect x="372" y="358" width="196" height="112" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="386" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Rules engine</text>
+<text x="388" y="410" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">ledger → verdict</text>
+<text x="388" y="431" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">outage · building ·</text>
+<text x="388" y="452" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">billing · repeat fault</text>
+<rect x="582" y="358" width="196" height="112" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="598" y="386" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Evidence ledger</text>
+<text x="598" y="410" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">claim · observation</text>
+<text x="598" y="431" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">policy · test</text>
+<text x="598" y="452" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">verdict · action</text>
+<rect x="792" y="358" width="196" height="112" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="808" y="386" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Read-back gate</text>
+<text x="808" y="410" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">account changes need</text>
+<text x="808" y="431" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">a read-back and a</text>
+<text x="808" y="452" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">spoken “haan”</text>
+<rect x="372" y="486" width="300" height="92" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="514" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Mock LineOne back office</text>
+<text x="388" y="538" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">CRM · OLT line state · billing</text>
+<text x="388" y="559" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">outages · splitters · alarms</text>
+<rect x="688" y="486" width="300" height="92" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="704" y="514" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Cost meter</text>
+<text x="704" y="538" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">Live API usage_metadata</text>
+<text x="704" y="559" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">→ ₹ per call and per minute</text>
+<rect x="372" y="594" width="616" height="90" rx="12" fill="#0e1d19" stroke="#19b892" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="622" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Language &amp; display</text>
+<text x="388" y="646" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">Hindi vs Hinglish decided from the caller&#x27;s words</text>
+<text x="388" y="667" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">Devanagari → Hinglish transcript · Tamil, Telugu, Tanglish</text>
+<rect x="350" y="740" width="660" height="196" rx="18" fill="none" stroke="#fbbc05" stroke-dasharray="6 6" stroke-opacity=".7" stroke-width="1.5"/>
+<text x="368" y="766" font-size="14" fill="#fbbc05" font-weight="700" text-anchor="start">CLOUD RUN · saboot-ops (private · A2A · Google ID token)</text>
+<rect x="372" y="776" width="300" height="140" rx="12" fill="#0e1d19" stroke="#fbbc05" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="388" y="804" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Network Ops agent</text>
+<text x="388" y="828" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">ADK LlmAgent · Gemini 4 Hydrogen</text>
+<text x="388" y="849" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">fleet health, splitter faults</text>
+<text x="388" y="870" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">files outage proposals</text>
+<rect x="688" y="776" width="300" height="140" rx="12" fill="#0e1d19" stroke="#fbbc05" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="704" y="804" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Dispatch agent</text>
+<text x="704" y="828" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">ADK LlmAgent · Gemini 4 Hydrogen</text>
+<text x="704" y="849" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">evidence pack · SOP-02 check</text>
+<text x="704" y="870" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">records the human decision</text>
+<text x="1080" y="100" font-size="13" fill="#9db5ad" font-weight="700" text-anchor="start">GEMINI</text>
+<rect x="1080" y="112" width="480" height="112" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="140" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Gemini Live API · gemini-3.8-live</text>
+<text x="1096" y="164" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">native audio in and out · transcription · VAD</text>
+<text x="1096" y="185" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">session resumption · context compression</text>
+<text x="1096" y="206" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">live video frames · usage_metadata</text>
+<rect x="1080" y="240" width="480" height="70" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="268" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Gemini 3.8 Flash + 3.5 Flash-Lite</text>
+<text x="1096" y="292" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">read the router&#x27;s lights from a photo, in parallel</text>
+<rect x="1080" y="326" width="480" height="70" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="354" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Gemini 4 Hydrogen</text>
+<text x="1096" y="378" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">back-office agents · weekly insight themes</text>
+<text x="1080" y="430" font-size="13" fill="#9db5ad" font-weight="700" text-anchor="start">GOOGLE CLOUD</text>
+<rect x="1080" y="442" width="480" height="70" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="470" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Agent Platform Search</text>
+<text x="1096" y="494" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">SOPs &amp; manuals → cited passages (“SOP-03 §2”)</text>
+<rect x="1080" y="528" width="480" height="70" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="556" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Agent Engine Memory Bank</text>
+<text x="1096" y="580" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">remembers the caller; never decides a fault</text>
+<rect x="1080" y="614" width="480" height="70" rx="12" fill="#0e1d19" stroke="#78aaff" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="642" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Firestore</text>
+<text x="1096" y="666" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">cases, evidence ledger, decisions</text>
+<rect x="1080" y="776" width="480" height="140" rx="12" fill="#0e1d19" stroke="#7fd8bf" stroke-opacity=".75" stroke-width="1.5"/>
+<text x="1096" y="804" font-size="17" fill="#eef7f3" font-weight="700" text-anchor="start">Voice eval harness (eval/)</text>
+<text x="1096" y="828" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">Gemini TTS callers streamed as live 16 kHz audio</text>
+<text x="1096" y="849" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">TV + pink noise at 10 and 5 dB SNR, barge-in</text>
+<text x="1096" y="870" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">12 scenarios × 3 rooms · verdict, action, latency, ₹</text>
+<text x="1096" y="891" font-size="14" fill="#a9c4bb" font-weight="400" text-anchor="start">101 hermetic unit tests (pytest)</text>
+<path d="M290 168 L372 166" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="331" y="156" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">WebSocket</text>
+<path d="M290 288 L372 200" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M988 166 L1080 166" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="1034" y="150" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">Live API</text>
+<path d="M1010 275 L1080 275" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1010 361 L1080 361" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1010 477 L1080 477" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1010 563 L1080 563" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M1010 649 L1080 649" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M680 704 L680 740" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="760" y="727" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">A2A + ID token</text>
+<path d="M1080 800 L1010 690" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="1075" y="735" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">live audio</text>
+<path d="M290 628 L350 628" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="320" y="616" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">/api</text>
+<path d="M290 748 L350 690" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<path d="M290 868 L350 868" stroke="#9db5ad" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+<text x="320" y="856" font-size="13" fill="#e8c77a" font-weight="600" text-anchor="middle">A2A v0.3</text>
+<text x="40" y="980" font-size="15" fill="#9db5ad" font-weight="400" text-anchor="start">A decision made by a person (console or Gemini Enterprise) reaches the caller while they are still on the line: the Live session gets a system update and the agent says it.</text>
+</svg>

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" role="img" aria-label="Saboot logo">
+  <rect width="64" height="64" rx="16" fill="#19b892"/>
+  <path d="M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

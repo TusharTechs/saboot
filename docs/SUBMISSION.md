@@ -86,5 +86,7 @@ ID-token auth). Phone: Twilio Media Streams.
 
 ## Links
 - Live app: https://saboot-120836375950.us-east4.run.app (access code shared separately)
-- Code: https://github.com/TusharTechs/saboot
-- Demo video: *(add after recording)*
+- Code: https://github.com/TusharTechs/saboot (README has the architecture, results and run instructions)
+- Demo video: https://youtu.be/93VF2EGqRHU
+- LinkedIn post: https://lnkd.in/p/g8WKc7zV
+- Judge review pack: https://github.com/TusharTechs/saboot/blob/main/docs/JUDGE_PACK.md
