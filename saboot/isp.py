@@ -117,11 +117,9 @@ def _seed_history(s: Any) -> None:
             {"t": at, "kind": "claim", "source": "caller", "text": "internet band hai, LOS laal", "data": {}},
             {"t": at, "kind": "test", "source": "network", "text": "reseat patch cord: pass", "data": {"name": "reseat_patch_cord", "result": "pass"}},
         ]})
-    s.set("memories", "HY62039915", {"facts": [
-        {"fact": "Rajesh prefers Hinglish and works from home; keep calls short."},
-        {"fact": "His router is on a shelf in the hall; the green patch cord there was loose on his last call."},
-    ]})
-    s.set("memories", "HY39100581", {"facts": [{"fact": "Sravani prefers Hinglish and usually calls in the evening after work."}]})
+    from .memory import DEMO_FACTS
+    for cust, facts in DEMO_FACTS.items():  # the local stand-in for Memory Bank
+        s.set("memories", cust, {"facts": [{"fact": f} for f in facts]})
 
 
 def _is_down(port: dict[str, Any] | None) -> bool:

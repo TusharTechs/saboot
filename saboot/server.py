@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from google.genai import types
 
 from . import call as calls
-from . import audio, insights, isp, knowledge, ledger, ops_client, phone
+from . import audio, insights, isp, knowledge, ledger, memory, ops_client, phone
 from .store import store
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -194,7 +194,15 @@ async def sim(customer_id: str, event: str, request: Request) -> dict[str, Any]:
 async def reset(request: Request) -> dict[str, Any]:
     _check(request.headers.get("x-demo-code"))
     isp.seed()
+    asyncio.get_running_loop().run_in_executor(None, _reset_memory)  # each demo take starts from the same memory
     return {"ok": True}
+
+
+def _reset_memory() -> None:
+    try:
+        log.info("memory reset: removed %d learned memories", memory.reset_demo())
+    except Exception as e:
+        log.warning("memory reset failed: %r", e)
 
 
 # ---------- phone line (Twilio), off unless TWILIO_AUTH_TOKEN is set ----------
@@ -244,6 +252,7 @@ async def ws_call(ws: WebSocket) -> None:
             await ws.send_bytes(pcm)
 
     call = calls.Call(send, send_audio)
+    call.learn = ws.query_params.get("learn", "1") != "0"  # eval and test calls don't teach Memory Bank
     # Caller ID: on a phone line (SIP) the number arrives with the call; the web demo passes ?from=. Digits only.
     caller_number = "".join(ch for ch in ws.query_params.get("from", "") if ch.isdigit())[-10:]
     await send({"type": "case", "case_id": call.case_id, "model": calls.LIVE_MODEL})

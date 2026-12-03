@@ -69,7 +69,8 @@ Venkata's number so caller ID recognises him and he only confirms; with the TV o
   "Display Capture" (or window) source plus "macOS Audio Capture" for Chrome's audio, and your mic. Check one test
   clip has both voices before the real takes.
 - **Before each take:** open `/?code=…`, `/dispatcher?code=…`, `/insights?code=…` and the Gemini Enterprise app
-  (https://vertexaisearch.cloud.google.com/home/cid/546df8af-2de0-4da6-bffd-ea5db2ac2441); click "Reset demo data"; set
+  (https://vertexaisearch.cloud.google.com/home/cid/546df8af-2de0-4da6-bffd-ea5db2ac2441); click "Reset demo data" (it also restores the callers' Memory Bank facts and moves Rajesh's last fix back to 10 days
+  ago; give it ~30 s); set
   "Calling from" (Call 1: Venkata); press the set-up button the call needs (Call 2: "Building fault"; Call 3:
   "Repeat fault"). Allow the microphone and camera once in Chrome.
 - **Room:** a TV or YouTube news at a normal volume behind you for Call 1; speakers on (not headphones) so the noise

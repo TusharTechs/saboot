@@ -49,7 +49,7 @@ CUSTOMER = {"dispute": "HY20481733", "undo": "HY20481733", "tamil": "KL77813390"
 
 
 async def main() -> None:
-    async with websockets.connect(f"{BASE}/ws/call?code={CODE}", max_size=None) as ws:
+    async with websockets.connect(f"{BASE}/ws/call?code={CODE}&learn=0", max_size=None) as ws:  # test calls don't teach Memory Bank
         t0 = time.monotonic()
         audio = 0
         turns = list(TURNS[SCENARIO])

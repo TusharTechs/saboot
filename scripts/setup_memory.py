@@ -2,7 +2,7 @@
 
     .venv/bin/python scripts/setup_memory.py --project saboot-gemini-2611 [--location us-central1]
 
-Prints MEMORY_ENGINE=… to put in .env / the Cloud Run service. Re-running with --engine <name> only re-seeds.
+Prints MEMORY_ENGINE=… to put in .env / the Cloud Run service. Re-running with --engine <name> only re-seeds (clear test-learned memories first: see docs/DEMO_SCRIPT.md).
 """
 from __future__ import annotations
 
@@ -13,13 +13,11 @@ import google.auth
 import google.auth.transport.requests
 import httpx
 
-SEED = {
-    "HY62039915": ["Rajesh prefers Hinglish and works from home; keep calls short.",
-                   "His router is on a shelf in the hall; the green patch cord there was loose on his last call."],
-    "HY39100581": ["Sravani prefers Hinglish and usually calls in the evening after work."],
-    "KL77813390": ["Lakshmi prefers Tamil; switch to Tamil as soon as she speaks."],
-    "TS44661234": ["Irfan works night shifts; technician visits suit him best after 4 PM."],
-}
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from saboot.memory import DEMO_FACTS as SEED  # noqa: E402  (one source of truth for the demo facts)
 
 
 def token() -> str:

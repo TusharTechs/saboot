@@ -69,7 +69,32 @@ def test_remembered_facts_personalise_but_never_decide():
 
 def test_remember_and_recall_locally():
     asyncio.run(memory.remember("HY51207744", ["Prefers Tamil-English mix; elderly father answers the landline."]))
-    assert "Tamil" in asyncio.run(memory.recall("HY51207744"))[0]
+    assert any("Tamil" in f for f in asyncio.run(memory.recall("HY51207744")))
+
+
+def test_demo_reset_restores_exactly_the_demo_facts():
+    """A technician booked on one demo take must not be "remembered" on the next."""
+    asyncio.run(memory.remember("HY62039915", ["A technician visit was booked for 4-6 PM today."]))
+    assert any("technician" in f for f in asyncio.run(memory.recall("HY62039915")))
+    memory.reset_demo()
+    assert asyncio.run(memory.recall("HY62039915")) == memory.DEMO_FACTS["HY62039915"]
+    assert set(memory.DEMO_FACTS) == {"HY20481733", "HY39100581", "TS44661234", "KL77813390", "HY62039915", "HY51207744"}
+
+
+def test_eval_and_test_calls_do_not_teach_memory_bank(monkeypatch):
+    learned = []
+
+    async def fake_learn(cust, transcript):
+        learned.append(cust)
+    monkeypatch.setattr(memory, "learn_from_call", fake_learn)
+    c = new_call()
+    c.customer_id, c.transcript, c.learn = "HY20481733", [("caller", "band hai")], False
+
+    async def go():
+        c.close()
+        await asyncio.sleep(0)
+    asyncio.run(go())
+    assert learned == []
 
 
 def test_transcript_turns_are_merged_for_memory():

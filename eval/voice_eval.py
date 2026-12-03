@@ -218,7 +218,7 @@ async def run_call(base: str, code: str, name: str, noise: str = "clean") -> dic
     barges: list[dict] = []
 
     frm = f"&from={sc['from']}" if sc.get("from") else ""
-    async with websockets.connect(f"{base}/ws/call?code={code}{frm}", max_size=None, open_timeout=30) as ws:
+    async with websockets.connect(f"{base}/ws/call?code={code}{frm}&learn=0", max_size=None, open_timeout=30) as ws:
 
         async def reader() -> None:
             buf = ""

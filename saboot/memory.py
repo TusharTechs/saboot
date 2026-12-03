@@ -94,6 +94,49 @@ async def recall(customer_id: str, timeout_s: float = 3.0) -> list[str]:
         return []
 
 
+# What the demo customers have told LineOne before: the starting point of every demo take (and of setup_memory.py).
+DEMO_FACTS: dict[str, list[str]] = {
+    "HY62039915": ["Rajesh prefers Hinglish and works from home; keep calls short.",
+                   "His router is on a shelf in the hall; the green patch cord there was loose on his last call."],
+    "HY39100581": ["Sravani prefers Hinglish and usually calls in the evening after work."],
+    "KL77813390": ["Lakshmi prefers Tamil; switch to Tamil as soon as she speaks."],
+    "TS44661234": ["Irfan works night shifts; technician visits suit him best after 4 PM."],
+    "HY20481733": ["Venkata pays his LineOne bill by UPI AutoPay; he is comfortable in Telugu or Hinglish."],
+    "HY51207744": ["Anjali works from home and relies on the internet for video calls."],
+}
+
+
+def reset_demo() -> int:
+    """Forget what calls taught Memory Bank about the demo customers and restore DEMO_FACTS, so each demo take starts
+    from the same memory (a technician booked on one take must not be "remembered" on the next). Returns how many
+    learned memories were removed. Blocking: run it off the event loop."""
+    engine = _engine()
+    if not engine:
+        for cust, facts in DEMO_FACTS.items():
+            store().set("memories", cust, {"facts": [{"fact": f} for f in facts]})
+        return 0
+    import httpx
+
+    head = {"Authorization": f"Bearer {_token()}"}
+    removed, page = 0, ""
+    names: list[str] = []
+    while True:
+        r = httpx.get(f"{_base(engine)}/memories", headers=head, timeout=30, params={"pageSize": 100, **({"pageToken": page} if page else {})})
+        r.raise_for_status()
+        d = r.json()
+        names += [m["name"] for m in d.get("memories", []) if m.get("scope", {}).get("customer_id") in DEMO_FACTS]
+        page = d.get("nextPageToken", "")
+        if not page:
+            break
+    for name in names:
+        httpx.delete(f"{_base(engine).split('/v1beta1/')[0]}/v1beta1/{name}", headers=head, timeout=30).raise_for_status()
+        removed += 1
+    for cust, facts in DEMO_FACTS.items():
+        httpx.post(f"{_base(engine)}/memories:generate", headers=head, timeout=30,
+                   json={"scope": {"customer_id": cust}, "directMemoriesSource": {"directMemories": [{"fact": f} for f in facts]}}).raise_for_status()
+    return removed
+
+
 async def learn_from_call(customer_id: str, transcript: list[tuple[str, str]]) -> None:
     """After a call: let Memory Bank extract and consolidate what's worth remembering about the person."""
     lines = [(r, t.strip()) for r, t in transcript if t.strip()]

@@ -196,6 +196,7 @@ class Call:
         self._assess_task: asyncio.Task[None] | None = None
         self.stage = "identify"  # which prompt card the model is on (see cards.py)
         self.frames_seen = 0  # live camera frames sent to the model
+        self.learn = True  # whether Memory Bank learns from this call (eval and test calls: no)
         self.id_tries = 0  # failed identification attempts
         self.waited_on: set[str] = set()  # partial numbers we already waited on
         self._ops_report: asyncio.Task[dict[str, Any]] | None = None
@@ -694,7 +695,7 @@ class Call:
         ACTIVE.pop(self.case_id, None)
         if self.meter.turns:
             ledger.update(self.case_id, cost=self.meter.summary(time.monotonic() - self.started))
-        if self.customer_id and self.transcript:  # Memory Bank learns about the person after the call
+        if self.customer_id and self.transcript and self.learn:  # Memory Bank learns about the person after the call
             try:
                 asyncio.get_running_loop().create_task(memory.learn_from_call(self.customer_id, list(self.transcript)))
             except RuntimeError:  # no loop (tests): nothing to learn into
