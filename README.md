@@ -1,7 +1,8 @@
 # Saboot
 
 **Evidence before engineers.** Saboot is a voice agent for broadband support, built on Gemini Live. It finds out why
-a home's internet is down before anyone sends a technician, in Hinglish, Hindi, Tamil, Tanglish or English.
+a home's internet is down before anyone sends a technician, in the caller's language: Hinglish, Hindi, Telugu, Tamil,
+other Indian languages or English.
 
 Indian broadband providers send technicians to a large share of "no internet" complaints that turn out to be:
 - a failed UPI payment
@@ -25,15 +26,16 @@ read-back; a technician needs a human dispatcher; an outage needs a named NOC en
 | "Phir se band ho gaya" | Same fault 10 days after a reseat (history + Memory Bank) | Repeat within 14 days → technician (SOP-02 §1). The **Dispatch agent** checks policy; the dispatcher approves mid-call. |
 | "Kabhi kabhi slow ho jata hai" | Healthy line, then a loss-of-signal alarm | **Speaks first** when the alarm fires, walks the caller through the fix, confirms from the network. **No visit.** |
 | "Nethu night-la irundhu internet varala" (Tamil) | Area outage | Answers in Tamil with the ETA and the outage-credit policy (SOP-04 §2). |
+| "నిన్న రాత్రి నుంచి ఇంటర్నెట్ రావట్లేదు" (Telugu) | ₹799 payment failed | Answers in Telugu; reactivation after a read-back in Telugu. |
 | "Mujhe insaan se baat karni hai!" | (caller upset twice) | Hands off to a specialist with the full case. |
 
 ## How it works
 
 ```
-Caller (browser; SIP next)          Cloud Run · asia-south1                                     Gemini
+Caller (browser, or phone)          Cloud Run · us-east4                                        Gemini
  mic 16 kHz ──WebSocket──▶  saboot (FastAPI)  ──Live API──▶  gemini-3.8-live, us-central1 (native audio,
  speaker 24 kHz ◀─────────   │ prompt cards: base + 1 stage card, swapped mid-call      transcription, VAD)
- camera photo ───────────▶   │   with send_context_update (system prompt + stage tools)
+ camera, 1 fps ──────────▶   │   with send_context_update (system prompt + stage tools)
                              │ 17 tools, 7 NON_BLOCKING; batched replies; alarms INTERRUPT
                              │ rules engine (rules.py) → verdict → next stage card
                              │ router photo ──────────────────────────────▶  gemini-3.8-flash ∥ 3.5-flash-lite
@@ -165,8 +167,8 @@ One-time cloud setup: `scripts/setup_search.py` (Agent Platform Search data stor
   long calls; spend is labelled `app=saboot` in the billing export.
 - **Identity.** Caller ID can be spoofed, so it identifies and the caller confirms; anything that changes the account
   also needs the read-back "haan". In production, add an OTP to the registered mobile for account changes.
-- **Channels.** The browser is the demo channel. The same bridge takes 16 kHz PCM from a SIP trunk (e.g. via
-  LiveKit or Pipecat) for real phone numbers.
+- **Channels.** The web app, and a phone line: Twilio Media Streams into the same pipeline (`saboot/phone.py`; 8 kHz
+  μ-law in and out, caller ID from the call, barge-in clears Twilio's queue, signed webhooks). Setup: `docs/PHONE.md`.
 
 ## Layout
 

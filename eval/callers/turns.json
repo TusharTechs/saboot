@@ -302,5 +302,45 @@
     "seconds": 4.8,
     "heard": "Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo.",
     "attempts": 1
+  },
+  "tel_complaint": {
+    "voice": "Kore",
+    "text": "నమస్కారం, నిన్న రాత్రి నుంచి ఇంటర్నెట్ రావట్లేదు. టెక్నీషియన్ ని పంపించండి.",
+    "rate": 24000,
+    "seconds": 4.8,
+    "heard": "Namaskaram ninna ratri nunchi internet ravatledu technician ni pampinchandi",
+    "attempts": 1
+  },
+  "tel_id": {
+    "voice": "Kore",
+    "text": "నా customer ID H Y two zero four eight one seven three three.",
+    "rate": 24000,
+    "seconds": 7.8,
+    "heard": "na customer ID HY 20481733",
+    "attempts": 1
+  },
+  "tel_yes": {
+    "voice": "Kore",
+    "text": "సరే, payment fail అయిందా? అయితే reactivate చేయండి.",
+    "rate": 24000,
+    "seconds": 4.0,
+    "heard": "sare payment fail ayinda aite reactivate cheyyandi",
+    "attempts": 1
+  },
+  "tel_correct": {
+    "voice": "Kore",
+    "text": "అవును, సరిగ్గా ఉంది.",
+    "rate": 24000,
+    "seconds": 2.5,
+    "heard": "Aunu, sarigga undi",
+    "attempts": 1
+  },
+  "tel_thanks": {
+    "voice": "Kore",
+    "text": "సరే, ధన్యవాదాలు.",
+    "rate": 24000,
+    "seconds": 2.2,
+    "heard": "sare dhanyavadalu",
+    "attempts": 1
   }
 }

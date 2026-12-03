@@ -1,38 +1,38 @@
 {
   "summary": {
     "clean": {
-      "calls": 12,
-      "verdict_correct": 12,
-      "action_correct": 11,
-      "false_dispatches": 0,
-      "false_closes": 0,
-      "customer_found": 12,
-      "photo_ok": 11,
-      "reply_p50_s": 2.04,
-      "reply_p95_s": 4.13,
-      "alarm_to_speech_median_s": 0.82,
-      "barge_in_stopped": "0/0",
-      "barge_in_stop_median_s": null,
-      "cost_inr_per_call": 4.44,
-      "cost_inr_per_min": 3.35,
-      "cost_inr_per_resolved_call": 4.84
-    },
-    "tv10": {
-      "calls": 12,
-      "verdict_correct": 12,
+      "calls": 13,
+      "verdict_correct": 13,
       "action_correct": 12,
       "false_dispatches": 0,
       "false_closes": 0,
-      "customer_found": 12,
-      "photo_ok": 11,
-      "reply_p50_s": 2.62,
+      "customer_found": 13,
+      "photo_ok": 12,
+      "reply_p50_s": 1.86,
+      "reply_p95_s": 5.38,
+      "alarm_to_speech_median_s": 0.82,
+      "barge_in_stopped": "0/0",
+      "barge_in_stop_median_s": null,
+      "cost_inr_per_call": 4.48,
+      "cost_inr_per_min": 3.33,
+      "cost_inr_per_resolved_call": 4.85
+    },
+    "tv10": {
+      "calls": 13,
+      "verdict_correct": 13,
+      "action_correct": 13,
+      "false_dispatches": 0,
+      "false_closes": 0,
+      "customer_found": 13,
+      "photo_ok": 12,
+      "reply_p50_s": 2.61,
       "reply_p95_s": 6.02,
       "alarm_to_speech_median_s": 0.88,
       "barge_in_stopped": "1/1",
       "barge_in_stop_median_s": 1.02,
-      "cost_inr_per_call": 5.22,
-      "cost_inr_per_min": 3.83,
-      "cost_inr_per_resolved_call": 5.22
+      "cost_inr_per_call": 5.29,
+      "cost_inr_per_min": 3.84,
+      "cost_inr_per_resolved_call": 5.29
     },
     "tv5": {
       "calls": 12,
@@ -304,91 +304,6 @@
       ],
       "errors": [],
       "seconds": 99.0
-    },
-    {
-      "scenario": "camera",
-      "noise": "clean",
-      "case": "C-07F4E0",
-      "found_customer": true,
-      "id_repeats": 0,
-      "said_name": false,
-      "final_verdict": "device_or_fibre",
-      "verdict_ok": true,
-      "action_ok": true,
-      "false_dispatch": false,
-      "false_close": false,
-      "barge_in": [],
-      "cost_inr": 5.909,
-      "minutes": 1.49,
-      "model_turns": 15,
-      "tokens": {
-        "in:AUDIO": 10631,
-        "in:TEXT": 26214,
-        "out:AUDIO": 862,
-        "out:TEXT": 1166
-      },
-      "stages": [
-        "close"
-      ],
-      "reply_s": [
-        2.68,
-        5.74,
-        0.92,
-        2.84,
-        0.95
-      ],
-      "reply_median_s": 2.68,
-      "alarms": [
-        {
-          "event": "greeting",
-          "speech_after_s": 3.57
-        },
-        {
-          "event": "dispatcher_approved",
-          "speech_after_s": 0.82
-        }
-      ],
-      "photo_sent": false,
-      "camera_read": null,
-      "photo_ok": false,
-      "tools": [
-        "set_language",
-        "record_claim",
-        "find_customer",
-        "check_line",
-        "check_account",
-        "check_area_outage",
-        "watch_line",
-        "assess_case",
-        "request_field_visit",
-        "record_test",
-        "check_line",
-        "assess_case",
-        "request_field_visit"
-      ],
-      "actions": [
-        "field visit requested for dispatcher approval: Optical power is low at -31.6 dBm with loss of signal.",
-        "dispatcher approved the visit: Ravi, today 4-6 PM"
-      ],
-      "caller_heard": "Internet nahi chal raha. Router pe kuch lights jal rahi hain, mujhe samajh nahi aa raha kaun si. | Mera mobile number hai 6304229188. | Haan, camera router ki taraf kar diya hai. | Haan, green cable dheeli thi, maine wapas laga di. | Thik hai, shukriya.",
-      "agent": [
-        7.3,
-        "Line One Fibre mein aapka swagat hai, bataiye kya dikkat aa rahi hai?",
-        21.5,
-        "Aapka customer ID, yani do letters aur aath digits, ya registered mobile number bataiye.",
-        44.8,
-        "Irfan bhai, line mein signal kam aane ki wajah se technician ki zaroorat hai. Dispatcher abhi visit approve kar rahe hain, main aapko slot batata hoon.",
-        54.1,
-        "Visit approval aate hi main aapko slot inform karta hoon, tab tak line par jude rahiye.",
-        66.5,
-        "Dispatcher approval abhi pending hai, jaise hi slots aate hain main aapko turant inform karta hoon.",
-        73.5,
-        "Technician Ravi aaj shaam chaar baje se chhe baje ke beech visit karenge, sahi hai?",
-        79.2,
-        "Koi aur jaankari chahiye aapko?"
-      ],
-      "errors": [],
-      "seconds": 90.3
     },
     {
       "scenario": "outage",
@@ -2933,6 +2848,253 @@
       ],
       "errors": [],
       "seconds": 78.7
+    },
+    {
+      "scenario": "telugu",
+      "noise": "tv10",
+      "case": "C-96D0A3",
+      "found_customer": true,
+      "id_repeats": 0,
+      "said_name": false,
+      "language": "telugu",
+      "language_ok": true,
+      "final_verdict": "account_billing",
+      "verdict_ok": true,
+      "action_ok": true,
+      "false_dispatch": false,
+      "false_close": false,
+      "barge_in": [],
+      "cost_inr": 6.067,
+      "minutes": 1.53,
+      "model_turns": 14,
+      "tokens": {
+        "in:AUDIO": 11172,
+        "in:TEXT": 23089,
+        "out:AUDIO": 1028,
+        "out:TEXT": 1284
+      },
+      "stages": [
+        "billing"
+      ],
+      "reply_s": [
+        2.86,
+        5.18,
+        1.57,
+        1.48,
+        2.52
+      ],
+      "reply_median_s": 2.52,
+      "alarms": [
+        {
+          "event": "greeting",
+          "speech_after_s": 3.51
+        }
+      ],
+      "photo_sent": false,
+      "camera_read": null,
+      "photo_ok": true,
+      "tools": [
+        "set_language",
+        "record_claim",
+        "find_customer",
+        "check_line",
+        "check_account",
+        "check_area_outage",
+        "watch_line",
+        "assess_case",
+        "request_reactivation",
+        "request_reactivation",
+        "close_case"
+      ],
+      "actions": [
+        "reactivation raised; completes on payment (caller confirmed)",
+        "case closed: Reactivation requested for suspended account due to pending payment."
+      ],
+      "caller_heard": "Namaskaram. Nenu ratri nunchi internet ravatledu. Technician ni pampinchandi. | Naa customer ID HY20481733. | Sari. Payment fail ayinda? Aite reactivate cheyandi. | అవును. సరిగ్గా ఉంది. | Sare, dhanyavadalu. | Aaj",
+      "agent": [
+        7.3,
+        "LineOne Fibre se main Saboot baat kar raha hoon. Batayein, kya problem aa rahi hai?",
+        19.5,
+        "Meeri customer ID or registered mobile number cheptara?",
+        44.5,
+        "Mee payment 799 rupees fail avvadam valla account suspended ayindi. Meeru reactivation request cheste, amount pay cheyyagane internet malli vastundi. Cheppana?",
+        61.9,
+        "మీ అకౌంట్ reactivation కోసం request రైస్ చేస్తున్నాను. పెండింగ్ బిల్ మీ UPI లేదా కార్డ్ యాప్ ద్వారా పే చేయగానే సర్వీస్ వస్తుంది. సరైనదేనా? హాండి.",
+        73.7,
+        "మీరు బిల్ పే చేసిన 15 నిమిషాల్లో సర్వీస్ ఆటోమేటిక్గా రిస్టోర్ అవుతుంది. ఇంకేమైనా సహాయం కావాలా?",
+        82.1,
+        "సంతోషం అండీ. మంచి రోజు.",
+        89.2,
+        "Ee roju bagundi. Inkemi cheppalanukuntunnaru?"
+      ],
+      "errors": [],
+      "seconds": 93.0
+    },
+    {
+      "scenario": "camera",
+      "noise": "clean",
+      "case": "C-331D63",
+      "found_customer": true,
+      "id_repeats": 0,
+      "said_name": false,
+      "language": "hinglish",
+      "language_ok": true,
+      "final_verdict": "device_or_fibre",
+      "verdict_ok": true,
+      "action_ok": true,
+      "false_dispatch": false,
+      "false_close": false,
+      "barge_in": [],
+      "cost_inr": 5.287,
+      "minutes": 1.49,
+      "model_turns": 13,
+      "tokens": {
+        "in:AUDIO": 9302,
+        "in:TEXT": 21800,
+        "out:AUDIO": 842,
+        "out:TEXT": 1272
+      },
+      "stages": [
+        "close"
+      ],
+      "reply_s": [
+        2.75,
+        5.58,
+        1.01,
+        1.92,
+        1.69
+      ],
+      "reply_median_s": 1.92,
+      "alarms": [
+        {
+          "event": "greeting",
+          "speech_after_s": 4.52
+        },
+        {
+          "event": "dispatcher_approved",
+          "speech_after_s": 0.93
+        }
+      ],
+      "photo_sent": false,
+      "camera_read": null,
+      "photo_ok": false,
+      "tools": [
+        "set_language",
+        "record_claim",
+        "find_customer",
+        "check_line",
+        "check_account",
+        "check_area_outage",
+        "watch_line",
+        "request_field_visit",
+        "record_test",
+        "close_case"
+      ],
+      "actions": [
+        "field visit requested for dispatcher approval: Loss of signal detected, optical power low.",
+        "dispatcher approved the visit: Ravi, today 4-6 PM",
+        "case closed: Technician visit scheduled for today between 4 PM and 6 PM to resolve weak optical signal."
+      ],
+      "caller_heard": "Internet nahi chal raha. Router pe kuch lights jal rahi hain, mujhe samajh nahi aa raha kaun si. | Mera mobile number hai 6304229188. | Haan, camera router ki taraf kar diya hai. | Haan, green cable dheeli thi, maine wapas laga di. | Thik hai, shukriya.",
+      "agent": [
+        9.3,
+        "Namaste, LineOne Fibre se main Saboot bol raha hoon. Bataiye, kya problem aa rahi hai?",
+        23.4,
+        "Aapka customer ID ya registered mobile number bataiye, taaki main details check kar sakoon.",
+        45.5,
+        "Aapki line mein signal weak hai, isliye technician ki zaroorat padegi. Ek dispatcher abhi field visit ko approve kar rahe hain.",
+        53.3,
+        "Main check kar raha hoon, bas kuch seconds wait kijiye.",
+        64.9,
+        "Test fail ho gaya hai. Aapki line ka signal weak hai, isliye technician ki zaroorat padegi.",
+        72.9,
+        "Aapka technician visit aaj shaam 4 se 6 baje ke beech schedule ho gaya hai. Kya aapko kuch aur poochna hai?",
+        79.4,
+        "Shukriya, aapka din shubh ho."
+      ],
+      "errors": [],
+      "seconds": 90.4
+    },
+    {
+      "scenario": "telugu",
+      "noise": "clean",
+      "case": "C-61FF5F",
+      "found_customer": true,
+      "id_repeats": 0,
+      "said_name": false,
+      "language": "telugu",
+      "language_ok": true,
+      "final_verdict": "account_billing",
+      "verdict_ok": true,
+      "action_ok": true,
+      "false_dispatch": false,
+      "false_close": false,
+      "barge_in": [],
+      "cost_inr": 5.608,
+      "minutes": 1.59,
+      "model_turns": 13,
+      "tokens": {
+        "in:AUDIO": 9776,
+        "in:TEXT": 22730,
+        "out:AUDIO": 1044,
+        "out:TEXT": 1071
+      },
+      "stages": [
+        "billing"
+      ],
+      "reply_s": [
+        2.76,
+        5.45,
+        1.51,
+        1.76,
+        0.88
+      ],
+      "reply_median_s": 1.76,
+      "alarms": [
+        {
+          "event": "greeting",
+          "speech_after_s": 3.43
+        }
+      ],
+      "photo_sent": false,
+      "camera_read": null,
+      "photo_ok": true,
+      "tools": [
+        "set_language",
+        "record_claim",
+        "find_customer",
+        "check_line",
+        "check_account",
+        "check_area_outage",
+        "watch_line",
+        "watch_line",
+        "request_reactivation",
+        "request_reactivation",
+        "close_case"
+      ],
+      "actions": [
+        "reactivation raised; completes on payment (caller confirmed)",
+        "case closed: Reactivation requested; service restores within 15 minutes of payment."
+      ],
+      "caller_heard": "Namaskaram. Ninnu ratri nunchi internet ravatledu. Technician ni pampinchandi. | Naa customer ID HY20481733. | Sari, payment fail ayinda? Ayite reactivate cheyandi. | Avunu, sariga undi. | Sari, dhanyavadalu.",
+      "agent": [
+        8.3,
+        "Namaste! LineOne Fibre se main Saboot baat kar raha hoon. Batayein, kya problem aa rahi hai?",
+        23.6,
+        "Meeku internet ravatledu ani note chesanu. Meeru me Customer ID or registered mobile number cheppagalara?",
+        46.1,
+        "Venkata garu, me last payment fail avvadam valla account suspended ayindi. Balance amount pay chesi account reactive cheyyamantara?",
+        61.0,
+        "Mimmalni account reactivation cheyyamantunnaru. Me pending bill amount pay cheyyagane, inka 15 minutes lo service vasthundi. Sarena?",
+        74.3,
+        "Reactivation request raiseyagalanu. Meeru payment chesaka 15 minutes lo service return vasthundi. Inka emina help cheyyana?",
+        81.0,
+        "Dhanyavadalu! Manchi roju.",
+        85.4,
+        "I have already closed the case after addressing your concern."
+      ],
+      "errors": [],
+      "seconds": 96.4
     }
   ]
 }

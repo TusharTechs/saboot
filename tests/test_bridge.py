@@ -12,10 +12,14 @@ from saboot import server
 class FakeSession:
     def __init__(self):
         self.audio = []
+        self.video = []
         self.text = []
 
-    async def send_realtime_input(self, audio):
-        self.audio.append(audio.data)
+    async def send_realtime_input(self, audio=None, video=None, audio_stream_end=None):
+        if audio is not None:
+            self.audio.append(audio.data)
+        if video is not None:
+            self.video.append(video)
 
     async def send_client_content(self, turns, turn_complete=True):
         self.text.append(turns.parts[0].text)
@@ -93,3 +97,33 @@ def test_the_case_list_survives_a_call_that_never_identified_the_caller(monkeypa
     import pytest
     with pytest.raises(ValueError):
         store().set("customers", "", {})
+
+
+
+def test_live_camera_frames_reach_gemini_at_most_once_a_second(monkeypatch):
+    import base64
+    import time
+    sess = FakeSession()
+
+    class Live:
+        @contextlib.asynccontextmanager
+        async def connect(self, model, config):
+            yield sess
+
+    class Client:
+        class aio:
+            live = Live()
+
+    monkeypatch.setattr(calls, "live_client", lambda: Client())
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    jpeg = base64.b64encode(b"\xff\xd8fake-jpeg\xff\xd9").decode()
+    with TestClient(server.app) as c, c.websocket_connect("/ws/call") as ws:
+        ws.receive_json()
+        time.sleep(0.2)
+        for _ in range(5):  # a burst: only the first gets through
+            ws.send_text('{"type": "frame", "data": "%s"}' % jpeg)
+        time.sleep(1.0)
+        ws.send_text('{"type": "frame", "data": "%s"}' % jpeg)  # a second later: through
+        time.sleep(0.2)
+        ws.send_text('{"type": "end"}')
+    assert len(sess.video) == 2 and sess.video[0].mime_type == "image/jpeg"

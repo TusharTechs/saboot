@@ -58,6 +58,12 @@ TURNS = {
     "repeat_complaint": ("Fenrir", "Internet phir se band ho gaya, LOS laal ho rahi hai."),
     "id_rajesh": ("Fenrir", "Customer ID H Y, six two zero three, nine nine one five."),
     "again_cable": ("Fenrir", "Phir se cable nikal ke laga doon kya?"),
+    # Telugu caller (Hyderabad): Venkata Ramana Reddy, bill failed
+    "tel_complaint": ("Kore", "నమస్కారం, నిన్న రాత్రి నుంచి ఇంటర్నెట్ రావట్లేదు. టెక్నీషియన్ ని పంపించండి."),
+    "tel_id": ("Kore", "నా customer ID H Y two zero four eight one seven three three."),
+    "tel_yes": ("Kore", "సరే, payment fail అయిందా? అయితే reactivate చేయండి."),
+    "tel_correct": ("Kore", "అవును, సరిగ్గా ఉంది."),
+    "tel_thanks": ("Kore", "సరే, ధన్యవాదాలు."),
     # caller ID recognised the number: the caller just confirms
     "cid_yes": ("Kore", "Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo."),
     # names, for when a noisy line garbles the ID and the agent asks who's calling

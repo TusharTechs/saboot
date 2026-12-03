@@ -48,6 +48,7 @@ function hangUp(fromServer) {
   ws = null;
   micStream?.getTracks().forEach((t) => t.stop());
   camStream?.getTracks().forEach((t) => t.stop());
+  stopFrames();
   micCtx?.close(); playCtx?.close();
   micStream = micCtx = playCtx = camStream = null;
   $("camera").hidden = true;
@@ -167,6 +168,7 @@ async function openCamera(reason) {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } });
     $("video").srcObject = camStream;
     await $("video").play();
+    startFrames();
   } catch {
     $("camera-reason").textContent = "Camera not available: upload a photo of the router lights instead.";
   }
@@ -197,7 +199,27 @@ $("upload").addEventListener("change", (e) => {
   r.readAsDataURL(f);
   e.target.value = "";
 });
+// Live video: while the camera is open, Gemini Live sees ~1 frame a second (small JPEGs), so the agent can talk about
+// what it sees as the caller points the phone. The still photo is still what the ledger's evidence comes from.
+let frameTimer = null;
+function startFrames() {
+  stopFrames();
+  const c = document.createElement("canvas");
+  frameTimer = setInterval(() => {
+    const v = $("video");
+    if (!ws || ws.readyState !== 1 || !v.videoWidth) return;
+    const s = Math.min(1, 640 / v.videoWidth);
+    c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    ws.send(JSON.stringify({ type: "frame", data: c.toDataURL("image/jpeg", 0.6).split(",")[1] }));
+  }, 1000);
+}
+function stopFrames() {
+  if (frameTimer) clearInterval(frameTimer);
+  frameTimer = null;
+}
 function sendPhoto(dataUrl) {
+  stopFrames();
   if (!ws) return;
   ws.send(JSON.stringify({ type: "photo", data: dataUrl.split(",")[1] }));
   camStream?.getTracks().forEach((t) => t.stop());

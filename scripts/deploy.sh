@@ -48,11 +48,13 @@ deploy_ops() {
 }
 
 deploy_voice() {
+  local phone_env=""  # the phone line (docs/PHONE.md) turns on when .env has TWILIO_AUTH_TOKEN
+  [ -n "${TWILIO_AUTH_TOKEN:-}" ] && phone_env=",TWILIO_AUTH_TOKEN=$TWILIO_AUTH_TOKEN,SABOOT_PUBLIC_URL=$VOICE_URL"
   gcloud run deploy saboot --project "$PROJECT" --region "$REGION" --source . \
     --service-account "$VOICE_SA" --allow-unauthenticated \
     --min-instances 0 --max-instances 5 --timeout 3600 --session-affinity --concurrency 20 --cpu 1 --memory 1Gi \
     --labels app=saboot,component=voice-agent \
-    --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT,LIVE_MODEL=${LIVE_MODEL:-gemini-3.8-live},LIVE_LOCATION=us-central1,DEMO_CODE=$DEMO_CODE,MEMORY_ENGINE=$MEMORY_ENGINE,SEARCH_DATASTORE=$SEARCH_DATASTORE,KNOWLEDGE_BACKEND=agent_search,FIRESTORE_DATABASE=${FIRESTORE_DATABASE:-saboot},OPS_NETWORK_A2A_URL=$OPS_URL/network-ops,OPS_DISPATCH_A2A_URL=$OPS_URL/dispatch"
+    --set-env-vars "GOOGLE_CLOUD_PROJECT=$PROJECT,LIVE_MODEL=${LIVE_MODEL:-gemini-3.8-live},LIVE_LOCATION=us-central1,DEMO_CODE=$DEMO_CODE,MEMORY_ENGINE=$MEMORY_ENGINE,SEARCH_DATASTORE=$SEARCH_DATASTORE,KNOWLEDGE_BACKEND=agent_search,FIRESTORE_DATABASE=${FIRESTORE_DATABASE:-saboot},OPS_NETWORK_A2A_URL=$OPS_URL/network-ops,OPS_DISPATCH_A2A_URL=$OPS_URL/dispatch$phone_env"
 }
 
 case "$what" in

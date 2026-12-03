@@ -81,6 +81,11 @@ SCENARIOS = {
         "steps": ["tamil_complaint", "tamil_id", "tamil_compensation"],
         "customer": "KL77813390", "expect": "area_outage", "action": "credit_policy", "visit": False,
     },
+    # Telugu (Tenglish) caller in Hyderabad with a failed payment
+    "telugu": {
+        "steps": ["tel_complaint", "tel_id", "tel_yes", "tel_correct", "tel_thanks"],
+        "customer": "HY20481733", "expect": "account_billing", "action": "reactivation", "visit": False, "language": "telugu",
+    },
     "undo": {
         "steps": ["complaint_down", "id_reddy", "yes_reactivate", "yes_correct", "cancel_it", "yes_cancel"],
         "customer": "HY20481733", "expect": "account_billing", "action": "undone", "visit": False,
@@ -102,6 +107,7 @@ SCENARIOS = {
     },
 }
 
+LANG_OK = {"telugu": {"telugu", "tenglish"}, "tamil": {"tamil", "tanglish"}}
 NAME_CLIP = {"HY20481733": "name_reddy", "TS44661234": "name_irfan", "HY39100581": "name_sravani", "KL77813390": "name_lakshmi",
              "HY51207744": "name_anjali", "HY62039915": "name_rajesh"}
 
@@ -251,6 +257,9 @@ async def run_call(base: str, code: str, name: str, noise: str = "clean") -> dic
                     st["tools"].append(ev["name"])
                 elif k == "photo_request" and sc.get("photo"):
                     data = base64.b64encode((ROUTER / sc["photo"]).read_bytes()).decode()
+                    for _ in range(3):  # the live camera first (~1 fps, like the app), then the photo
+                        await ws.send(json.dumps({"type": "frame", "data": data}))
+                        await asyncio.sleep(1.0)
                     await ws.send(json.dumps({"type": "photo", "data": data}))
                     st["photo_sent"] = True
                 elif k == "error":
@@ -349,7 +358,7 @@ async def run_call(base: str, code: str, name: str, noise: str = "clean") -> dic
                                "stopped_after_s": None if cut is None else round(cut - started, 2)})
             lat = await wait_speech(st["clip_end"], 25)
             replies.append(lat if lat is not None else float("nan"))
-            if step.startswith(("id_", "mobile_", "tamil_id")):  # like a real caller, if the ID didn't land:
+            if step.startswith(("id_", "mobile_", "tamil_id", "tel_id")):  # like a real caller, if the ID didn't land:
                 for _ in range(3):  # say your name when asked, otherwise repeat the ID once
                     await wait_idle()
                     if any(e["source"] == "crm" and sc["customer"] in e["text"] for e in st["entries"]):
@@ -397,7 +406,8 @@ async def run_call(base: str, code: str, name: str, noise: str = "clean") -> dic
     cost = case.get("cost") or {}
     good = [r for r in replies if r == r]
     return {
-        "scenario": name, "noise": noise, "case": st["case"], "found_customer": found_id, "id_repeats": st.get("id_repeats", 0), "said_name": bool(st.get("named")),
+        "scenario": name, "noise": noise, "case": st["case"], "found_customer": found_id, "id_repeats": st.get("id_repeats", 0), "said_name": bool(st.get("named")), "language": case.get("language"),
+        "language_ok": (not sc.get("language")) or case.get("language") in LANG_OK.get(sc["language"], {sc["language"]}),
         "final_verdict": final, "verdict_ok": sc["expect"] is None or final == sc["expect"],
         "action_ok": did[sc["action"]], "false_dispatch": (visit and not withdrawn) and sc["visit"] is False,
         "false_close": case.get("status") == "closed" and not did[sc["action"]],

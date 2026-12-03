@@ -107,7 +107,8 @@ QUIET_BOOKKEEPING = os.environ.get("SABOOT_SILENT_BOOKKEEPING", "1") == "1"
 TOOLS = [
     _fn("record_claim", "Record what the caller says is wrong (or disputes), in their words, with their mood.", {"text": S(), "mood": MOOD}, ["text"], background=QUIET_BOOKKEEPING),
     _fn("set_language", "Record the language the caller is speaking.",
-        {"language": types.Schema(type="STRING", enum=["hinglish", "hindi", "tamil", "tanglish", "english"])}, ["language"], background=QUIET_BOOKKEEPING),
+        {"language": types.Schema(type="STRING", enum=["hinglish", "hindi", "telugu", "tenglish", "tamil", "tanglish", "kannada", "malayalam", "marathi",
+                                                         "bengali", "gujarati", "english"])}, ["language"], background=QUIET_BOOKKEEPING),
     _fn("search_knowledge", "Search LineOne's router manuals, procedures, safety rules and plans. Returns cited passages; answer only from them.",
         {"query": S("the question in English, e.g. 'LOS red after reseating patch cord'")}, ["query"]),
     _fn("undo_last_action", "Undo the last reversible action on this call (a reactivation request or a pending field-visit request). The first call asks you to read it back; call again after the caller says yes.",
@@ -162,8 +163,8 @@ MEMORY_NOTE = "Use what you remember about the caller to be personal (e.g. menti
 AUTO_ASSESS_AFTER_S = 2.5  # give the model a moment to assess and speak by itself first
 SILENT = {"record_claim", "set_language"}  # bookkeeping: the agent shouldn't take a turn (or narrate) when these return
 READBACK = {
-    "reactivation": "If you have just read this back, wait for the caller's answer; otherwise read back: you will raise a reactivation, and service returns once the pending bill is paid in their UPI or card app, and ask 'sahi hai? haan bolein'. Call request_reactivation again (caller_confirmed true) only after they say yes.",
-    "undo": "If you have just read this back, wait for the caller's answer; otherwise read back exactly what will be undone and ask 'cancel kar doon? haan bolein'. Call undo_last_action again (caller_confirmed true) only after they say yes.",
+    "reactivation": "If you have just read this back, wait for the caller's answer; otherwise read back: you will raise a reactivation, and service returns once the pending bill is paid in their UPI or card app, and ask them to confirm in their language ('sahi hai? haan bolein' in Hindi, 'sari kada?' in Telugu). Call request_reactivation again (caller_confirmed true) only after they say yes.",
+    "undo": "If you have just read this back, wait for the caller's answer; otherwise read back exactly what will be undone and ask them to confirm in their language ('cancel kar doon?' in Hindi). Call undo_last_action again (caller_confirmed true) only after they say yes.",
 }
 ACTIVE: dict[str, "Call"] = {}  # case_id -> live call, for dispatcher decisions
 
@@ -194,6 +195,7 @@ class Call:
         self._recall: asyncio.Task[None] | None = None
         self._assess_task: asyncio.Task[None] | None = None
         self.stage = "identify"  # which prompt card the model is on (see cards.py)
+        self.frames_seen = 0  # live camera frames sent to the model
         self.id_tries = 0  # failed identification attempts
         self.waited_on: set[str] = set()  # partial numbers we already waited on
         self._ops_report: asyncio.Task[dict[str, Any]] | None = None
@@ -750,6 +752,7 @@ def live_config(resume_handle: str | None = None, stage: str = "identify", keep:
     return types.LiveConnectConfig(
         **extra,
         labels={"app": "saboot", "component": "voice-agent"},
+        media_resolution=types.MediaResolution.MEDIA_RESOLUTION_LOW,  # live camera frames: router lights, not fine print
         response_modalities=[types.Modality.AUDIO],
         system_instruction=cards.prompt(stage, facts) if cards.ENABLED else SYSTEM,  # a resumed session keeps its card
         tools=tools_for(stage, keep) if cards.ENABLED else [types.Tool(function_declarations=TOOLS)],

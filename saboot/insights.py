@@ -44,7 +44,7 @@ _KINDS = [  # fault class, weight, claims, resolution, ₹ cost range, minutes r
      "handed to a specialist with the full case", (1.2, 2.2), (0.8, 1.5)),
 ]
 _AREAS = [("kukatpally", 22), ("madhapur", 22), ("gachibowli", 18), ("uppal", 16), ("kondapur", 22)]
-_LANGS = [("hinglish", 52), ("english", 18), ("hindi", 12), ("tamil", 8), ("tanglish", 10)]
+_LANGS = [("hinglish", 44), ("english", 16), ("telugu", 14), ("hindi", 10), ("tamil", 7), ("tanglish", 6), ("kannada", 3)]
 
 
 def _pick(rnd: random.Random, pairs: list[tuple[Any, int]]) -> Any:

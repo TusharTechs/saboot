@@ -11,20 +11,22 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
 import logging
 import os
 import time
 from pathlib import Path
+from urllib.parse import parse_qsl
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from google.genai import types
 
 from . import call as calls
-from . import audio, insights, isp, knowledge, ledger, ops_client
+from . import audio, insights, isp, knowledge, ledger, ops_client, phone
 from .store import store
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -34,6 +36,7 @@ logging.basicConfig(level=logging.DEBUG if os.environ.get("SABOOT_DEBUG") == "1"
 for noisy in ("websockets", "httpx", "httpcore", "google_genai", "urllib3", "asyncio"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
+log = logging.getLogger("saboot.server")
 app = FastAPI(title="Saboot")
 
 
@@ -194,6 +197,35 @@ async def reset(request: Request) -> dict[str, Any]:
     return {"ok": True}
 
 
+# ---------- phone line (Twilio), off unless TWILIO_AUTH_TOKEN is set ----------
+@app.post("/twilio/voice")
+async def twilio_voice(request: Request) -> Response:
+    if not phone.enabled():
+        raise HTTPException(404)
+    form = dict(parse_qsl((await request.body()).decode(), keep_blank_values=True))  # Twilio posts url-encoded forms
+    base = os.environ.get("SABOOT_PUBLIC_URL") or f"https://{request.headers.get('host', '')}"
+    url = base.rstrip("/") + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    if not phone.valid_signature(url, form, request.headers.get("x-twilio-signature", "")):
+        raise HTTPException(403, "bad signature")
+    return Response(phone.twiml(base.rstrip("/"), form.get("CallSid", ""), form.get("From", "")), media_type="text/xml")
+
+
+@app.websocket("/twilio/media")
+async def twilio_media(ws: WebSocket) -> None:
+    sid, token = ws.query_params.get("sid", ""), ws.query_params.get("t", "")
+    if not (phone.enabled() and sid and hmac.compare_digest(token, phone.stream_token(sid))):
+        await ws.close(code=4403)
+        return
+    await ws.accept()
+    port = (ws.scope.get("server") or ("127.0.0.1", int(os.environ.get("PORT", "8080"))))[1]
+    try:
+        await phone.bridge(ws, f"ws://127.0.0.1:{port}/ws/call?code={DEMO_CODE}")
+    except WebSocketDisconnect:
+        pass
+    except Exception as e:  # the caller hears silence and Twilio hangs up; leave a trace
+        log.warning("phone bridge ended: %r", e)
+
+
 @app.websocket("/ws/call")
 async def ws_call(ws: WebSocket) -> None:
     await ws.accept()
@@ -239,6 +271,12 @@ async def ws_call(ws: WebSocket) -> None:
                     ev = json.loads(msg["text"])
                     if ev.get("type") == "photo":
                         asyncio.create_task(call.on_photo(base64.b64decode(ev["data"])))
+                    elif ev.get("type") == "frame" and call.session and time.monotonic() - last_frame[0] >= 0.9:
+                        last_frame[0] = time.monotonic()  # live camera into Gemini Live, at most ~1 fps
+                        jpeg = base64.b64decode(ev["data"])
+                        if len(jpeg) < 400_000:
+                            await call.session.send_realtime_input(video=types.Blob(data=jpeg, mime_type="image/jpeg"))
+                            call.frames_seen += 1
                     elif ev.get("type") == "text" and call.session:
                         call.heard_caller()
                         call.add_transcript("caller", ev["text"])
@@ -250,6 +288,7 @@ async def ws_call(ws: WebSocket) -> None:
         finally:
             closed.set()
 
+    last_frame = [0.0]
     gate = audio.NearFieldGate() if audio.ENABLED else None
     pauser = audio.StreamPauser() if audio.PAUSE_STREAM else None
     reader = asyncio.create_task(from_browser())
