@@ -52,7 +52,7 @@ def test_building_fault_is_not_the_callers_cable():
     c, sent = new_call()
     v = evidence_after_checks(c)
     assert v["fault_class"] == "suspected_area_fault" and v["needs_human"]
-    assert "4 of 7" in " ".join(v["reasons"]) and "report_to_network_ops" in v["next_step"]
+    assert "4 of 7" in " ".join(v["reasons"]) and "network team has it" in v["next_step"]
     nb = [e for e in ledger.get(c.case_id)["entries"] if e["source"] == "neighbourhood"]
     assert nb and nb[0]["data"]["others_down"] == 4
 

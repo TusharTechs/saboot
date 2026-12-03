@@ -65,8 +65,8 @@ def classify(ev: dict[str, Any]) -> dict[str, Any]:
                             f"{nb['others_down']} of {nb['others']} other lines on the same splitter at {nb.get('building')} are down too",
                             "no outage declared yet"],
                 "next_step": "Tell the caller several connections in their building went down together, so it is a building-level fault: "
-                             "nothing to fix at home and no technician for their flat. Report it with report_to_network_ops, then tell "
-                             "them the network team has it and they will hear the fix time.",
+                             "nothing to fix at home and no technician for their flat. The network team has it (filed automatically); "
+                             "they will hear the fix time.",
                 "needs_human": True}
 
     found = conflicts(ev)

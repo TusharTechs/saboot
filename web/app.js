@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 let ws = null, micCtx = null, micStream = null, playCtx = null, playAt = 0, sources = [];
 let camStream = null, customerId = null;
-let lastVoiceAt = 0, agentSpeaking = false, agentLi = null, callerLi = null;
+let agentSpeaking = false, agentLi = null, callerLi = null;
 let micLevel = 0, agentLevel = 0, callStart = 0, timerId = null, phase = "idle";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -63,7 +63,6 @@ async function start() {
   ws.onmessage = (m) => (typeof m.data === "string" ? onEvent(JSON.parse(m.data)) : playPcm(m.data));
   node.port.onmessage = ({ data }) => {
     micLevel = Math.max(micLevel * 0.6, Math.min(1, data.level * 6));
-    if (data.level > 0.02) lastVoiceAt = performance.now();
     if (ws && ws.readyState === 1) ws.send(data.pcm);
   };
 }
@@ -100,7 +99,6 @@ function playPcm(buf) {
   if (!agentSpeaking) {
     agentSpeaking = true;
     showSpeaking(true);
-    if (lastVoiceAt) setMeter("latency", `${((performance.now() - lastVoiceAt) / 1000).toFixed(2)} s`);
   }
   const i16 = new Int16Array(buf);
   const f32 = new Float32Array(i16.length);
@@ -192,6 +190,9 @@ function onEvent(ev) {
     case "dispatch_requested": setStatus("A dispatcher is approving the technician visit…"); step("resolve"); break;
     case "handoff": setStatus("Handed to a LineOne specialist with the full case."); $("decide-label").textContent = "Hand-off"; break;
     case "language": setMeter("language", ev.language); break;
+    // reply time is measured by the server: the end of the caller's speech (its noise gate, so a TV in the room
+    // doesn't count as the caller) to the agent's first audio
+    case "reply_time": setMeter("latency", `${ev.s.toFixed(2)} s`); break;
     case "stage": onStage(ev.stage); break;
     case "cost": {
       setMeter("cost", `₹${ev.inr.toFixed(2)}`);

@@ -41,6 +41,10 @@ class MemoryStore:
             cur = self._data.setdefault(col, {}).setdefault(doc, {})
             cur.update(copy.deepcopy(fields))
 
+    def delete(self, col: str, doc: str) -> None:
+        with self._lock:
+            self._data.get(col, {}).pop(doc, None)
+
     def list(self, col: str) -> list[dict[str, Any]]:
         with self._lock:
             return [dict(copy.deepcopy(v), id=k) for k, v in self._data.get(col, {}).items()]
@@ -66,6 +70,10 @@ class FirestoreStore:
     def update(self, col: str, doc: str, fields: dict[str, Any]) -> None:
         _named(doc)
         self._db.collection(col).document(doc).set(fields, merge=True)
+
+    def delete(self, col: str, doc: str) -> None:
+        _named(doc)
+        self._db.collection(col).document(doc).delete()
 
     def list(self, col: str) -> list[dict[str, Any]]:
         return [dict(d.to_dict(), id=d.id) for d in self._db.collection(col).stream()]

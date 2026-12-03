@@ -66,6 +66,11 @@ TURNS = {
     "tel_thanks": ("Kore", "సరే, ధన్యవాదాలు."),
     # caller ID recognised the number: the caller just confirms
     "cid_yes": ("Kore", "Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo."),
+    # demo video: callers recognised by caller ID who just confirm and say what's wrong
+    "cid_anjali": ("Leda", "Haan, main Anjali bol rahi hoon. Internet achanak band ho gaya, router pe laal batti jal rahi hai. Technician bhejo."),
+    "cid_rajesh": ("Fenrir", "Haan ji, Rajesh bol raha hoon. Internet phir se band ho gaya, LOS laal ho rahi hai."),
+    "rajesh_ok": ("Fenrir", "Theek hai, shaam ko ghar pe hi hoon. Shukriya."),
+    "anjali_thanks": ("Leda", "Achha, theek hai. Shukriya."),
     # names, for when a noisy line garbles the ID and the agent asks who's calling
     "name_reddy": ("Kore", "Mera naam Venkata Ramana Reddy hai."),
     "name_irfan": ("Puck", "Mera naam Mohammed Irfan hai."),

@@ -131,8 +131,16 @@ def dispatch_policy_check(case_id: str) -> dict[str, Any]:
         if any(t.get("name") == "reseat_patch_cord" and t.get("result") == "fail" for t in tests):
             allowed = True
             reasons.append("line still down after the caller reseated the patch cord (SOP-02 §1)")
+        line_down = net.get("port") == "down" or bool(net.get("loss_of_signal"))
+        repeat = [h for h in (obs.get("history") or {}).get("cases", [])
+                  if (h.get("days_ago") if h.get("days_ago") is not None else 99) <= 14
+                  and "reseat_patch_cord" in (h.get("fixed_by") or [])]
+        if line_down and repeat:  # the same fault back within 14 days of a reseat fix: the cord or connector is bad
+            allowed = True
+            reasons.append(f"repeat fault: fixed by a reseat {repeat[0].get('days_ago')} days ago (case "
+                           f"{repeat[0].get('case_id')}) and back again (SOP-02 §1)")
         if not allowed:
-            reasons.append("no SOP-02 §1 condition met: weak light, failed reseat, or dead router")
+            reasons.append("no SOP-02 §1 condition met: weak light, failed reseat, repeat fault within 14 days, or dead router")
     return {"case_id": case_id, "visit_allowed": allowed, "reasons": reasons, "verdict": v.get("fault_class")}
 
 

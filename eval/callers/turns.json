@@ -342,5 +342,37 @@
     "seconds": 2.2,
     "heard": "sare dhanyavadalu",
     "attempts": 1
+  },
+  "cid_anjali": {
+    "voice": "Leda",
+    "text": "Haan, main Anjali bol rahi hoon. Internet achanak band ho gaya, router pe laal batti jal rahi hai. Technician bhejo.",
+    "rate": 24000,
+    "seconds": 7.6,
+    "heard": "Haan, main Anjali bol rahi hoon. Internet achanak band ho gaya. Router pe laal batti jal rahi hai. Technician bhejo.",
+    "attempts": 1
+  },
+  "cid_rajesh": {
+    "voice": "Fenrir",
+    "text": "Haan ji, Rajesh bol raha hoon. Internet phir se band ho gaya, LOS laal ho rahi hai.",
+    "rate": 24000,
+    "seconds": 4.6,
+    "heard": "haan ji Rajesh bol raha hoon internet fir se band ho gaya hai LOS laal ho rahi hai",
+    "attempts": 1
+  },
+  "rajesh_ok": {
+    "voice": "Fenrir",
+    "text": "Theek hai, shaam ko ghar pe hi hoon. Shukriya.",
+    "rate": 24000,
+    "seconds": 2.8,
+    "heard": "Theek hai, shaam ko ghar pe hi hoon. Shukriya.",
+    "attempts": 1
+  },
+  "anjali_thanks": {
+    "voice": "Leda",
+    "text": "Achha, theek hai. Shukriya.",
+    "rate": 24000,
+    "seconds": 2.5,
+    "heard": "Achha, theek hai, shukriya.",
+    "attempts": 1
   }
 }

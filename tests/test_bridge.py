@@ -127,3 +127,34 @@ def test_live_camera_frames_reach_gemini_at_most_once_a_second(monkeypatch):
         time.sleep(0.2)
         ws.send_text('{"type": "end"}')
     assert len(sess.video) == 2 and sess.video[0].mime_type == "image/jpeg"
+
+
+def test_reset_clears_earlier_demo_calls_but_keeps_the_seeded_history(monkeypatch):
+    from saboot import isp, ledger
+    from saboot.store import store
+    isp.seed()
+    old = ledger.open_case("HY20481733")
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    with TestClient(server.app) as c:
+        assert c.post("/api/reset").status_code == 200
+    ids = {x["id"] for x in store().list("cases")}
+    assert old not in ids and "C-HIST01" in ids
+
+
+def test_a_declared_outage_reaches_callers_in_that_area_who_are_on_the_line(monkeypatch):
+    """Anjali is still on the call when the NOC declares the Sri Sai Towers outage: she hears the fix time now."""
+    from saboot import isp, ledger
+    isp.seed()
+    sess = FakeSession()
+    async def nop(_):
+        pass
+    here, elsewhere = calls.Call(nop, nop), calls.Call(nop, nop)
+    here.case_id, here.customer_id, here.session = ledger.open_case("HY51207744"), "HY51207744", sess  # Kondapur
+    elsewhere.case_id, elsewhere.customer_id, elsewhere.session = ledger.open_case("HY62039915"), "HY62039915", FakeSession()
+    monkeypatch.setattr(calls, "ACTIVE", {here.case_id: here, elsewhere.case_id: elsewhere})
+    monkeypatch.setattr(server, "DEMO_CODE", "")
+    with TestClient(server.app) as c:
+        r = c.post("/api/network/outages", json={"building_id": "kdp-srisai", "approved_by": "Priya (NOC)", "eta": "today 8 PM"}).json()
+    assert r["told_live_callers"] == 1
+    assert sess.text and "today 8 PM" in sess.text[-1] and "not the caller" in sess.text[-1]
+    assert not elsewhere.session.text

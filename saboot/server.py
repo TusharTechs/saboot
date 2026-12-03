@@ -137,8 +137,16 @@ async def network_declare(request: Request) -> dict[str, Any]:
         raise HTTPException(404, "unknown building")
     if not str(b.get("approved_by", "")).strip():
         raise HTTPException(400, "approved_by (the NOC person who confirmed) is required")
-    return isp.declare_outage(b["building_id"], str(b["approved_by"])[:80], str(b.get("cause", "building splitter fault"))[:200],
-                              str(b.get("eta", "within 4 hours"))[:80])
+    o = isp.declare_outage(b["building_id"], str(b["approved_by"])[:80], str(b.get("cause", "building splitter fault"))[:200],
+                           str(b.get("eta", "within 4 hours"))[:80])
+    area = isp.BUILDINGS[b["building_id"]]["area"]
+    told = 0
+    for live in list(calls.ACTIVE.values()):  # callers in that area who are on the line now hear it straight away
+        cust = isp.find_customer(live.customer_id) if live.customer_id else None
+        if cust and cust.get("area") == area:
+            await live.on_outage(o)
+            told += 1
+    return {**o, "told_live_callers": told}
 
 
 @app.post("/api/agents/{agent}/ask")
@@ -194,6 +202,9 @@ async def sim(customer_id: str, event: str, request: Request) -> dict[str, Any]:
 async def reset(request: Request) -> dict[str, Any]:
     _check(request.headers.get("x-demo-code"))
     isp.seed()
+    for c in store().list("cases"):  # earlier takes' calls; the seeded prior case (C-HIST…) stays, calls in progress too
+        if not str(c.get("id", "")).startswith("C-HIST") and c.get("id") not in calls.ACTIVE:
+            store().delete("cases", c["id"])
     asyncio.get_running_loop().run_in_executor(None, _reset_memory)  # each demo take starts from the same memory
     return {"ok": True}
 
@@ -255,6 +266,7 @@ async def ws_call(ws: WebSocket) -> None:
     call.learn = ws.query_params.get("learn", "1") != "0"  # eval and test calls don't teach Memory Bank
     # Caller ID: on a phone line (SIP) the number arrives with the call; the web demo passes ?from=. Digits only.
     caller_number = "".join(ch for ch in ws.query_params.get("from", "") if ch.isdigit())[-10:]
+    call.caller_number = caller_number
     await send({"type": "case", "case_id": call.case_id, "model": calls.LIVE_MODEL})
     client = calls.live_client()
     closed = asyncio.Event()
@@ -269,6 +281,8 @@ async def ws_call(ws: WebSocket) -> None:
                     if gate:  # barge-in over the agent needs deliberate speech
                         gate.agent_talking = call.playback_end > time.monotonic() or time.monotonic() - call.last_agent_audio_at < 0.3
                     pcm = gate.process(msg["bytes"]) if gate else msg["bytes"]  # turn a talking TV down (audio.py)
+                    if gate and gate.is_open:  # the caller's last loud frame (the gate holds open after it)
+                        call.caller_voice_at = time.monotonic() - (gate.hold - gate.left) * 0.02
                     end = False
                     if pauser and gate:  # don't stream (and pay for) silence between utterances
                         pcm, end = pauser.step(pcm, gate.is_open)
@@ -288,7 +302,10 @@ async def ws_call(ws: WebSocket) -> None:
                             call.frames_seen += 1
                     elif ev.get("type") == "text" and call.session:
                         call.heard_caller()
+                        call.caller_voice_at = time.monotonic()
                         call.add_transcript("caller", ev["text"])
+                        if call.language_said in ("hindi", "hinglish"):
+                            await call.show_language()
                         await call.session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=ev["text"])]), turn_complete=True)
                     elif ev.get("type") == "end":
                         break

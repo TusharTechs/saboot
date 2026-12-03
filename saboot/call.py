@@ -14,6 +14,7 @@ interrupts or waits for a gap, so the agent can speak first.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -23,7 +24,7 @@ from typing import Any, Awaitable, Callable
 from google import genai
 from google.genai import types
 
-from . import cards, cost, isp, knowledge, ledger, memory, ops_client, rules, vision
+from . import cards, cost, isp, knowledge, ledger, memory, ops_client, rules, translit, vision
 
 log = logging.getLogger("saboot.call")
 LIVE_MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
@@ -156,7 +157,8 @@ DEDUPE = {"check_line", "check_account", "check_area_outage"}
 SLOW = {"report_to_network_ops"}  # answered on their own, not batched with quick results
 READBACK_SAME_BREATH_S = 3.0  # agent audio this recent when the read-back is asked for was the read-back
 READBACK_MIN_HEARD_S = 0.8  # the caller's yes must come after they've heard some of the read-back
-MUTE_WAIT_S = 1.2  # how long bookkeeping answers wait for the agent to start talking before giving it a turn
+CALLER_ID_HOLD_S = 12.0  # how long a caller-ID lookup made before the caller spoke waits for them to answer
+MUTE_WAIT_S = 1.2# how long bookkeeping answers wait for the agent to start talking before giving it a turn
 OUT_BYTES_PER_S = 24000 * 2  # Live audio out: 24 kHz PCM16
 RECALL_WAIT_S = 0.5  # how long identifying the caller may wait for Memory Bank
 MEMORY_NOTE = "Use what you remember about the caller to be personal (e.g. mention the last fix), but decide nothing from it."
@@ -182,12 +184,17 @@ class Call:
         self.undo: list[dict[str, Any]] = []  # reversible actions, newest last
         self.moods: list[str] = []
         self.last_caller_at = 0.0  # when the caller last spoke (from transcription or a typed turn)
+        self.caller_voice_at = 0.0  # the end of the caller's latest speech, from the noise gate (the room doesn't count)
+        self.answered_early: set[str] = set()
+        self.language_said: str | None = None  # the model's set_language label
+        self.language_shown: str | None = None  # tool calls already given an interim (final) answer
         self.readback_at: dict[str, float] = {}  # action -> when the agent was told to read it back
         self.readback_heard: dict[str, float] = {}  # action -> when the caller first heard agent audio after that
         self.recent: dict[str, tuple[float, dict[str, Any]]] = {}  # system check -> (when, result)
         self.last_agent_audio_at = 0.0
         self.agent_turns: list[float] = []  # when each spoken agent turn began
         self.playback_end = 0.0  # when the agent audio already sent will have finished playing for the caller
+        self.muted_turn = False  # the caller cut in: drop the rest of this agent turn
         self._agent_turn_open = False
         self.evidence_at = 0.0
         self.transcript: list[tuple[str, str]] = []  # (caller|agent, text) turns
@@ -196,6 +203,9 @@ class Call:
         self._assess_task: asyncio.Task[None] | None = None
         self.stage = "identify"  # which prompt card the model is on (see cards.py)
         self.frames_seen = 0  # live camera frames sent to the model
+        self.caller_said: list[tuple[float, str]] = []  # (when, words) the caller said, for the read-back gate
+        self.confirm_note = ""
+        self.caller_number = ""  # from caller ID, if the call came from a known number
         self.learn = True  # whether Memory Bank learns from this call (eval and test calls: no)
         self.id_tries = 0  # failed identification attempts
         self.waited_on: set[str] = set()  # partial numbers we already waited on
@@ -212,25 +222,70 @@ class Call:
 
     def add_transcript(self, role: str, text: str) -> None:
         """Keep the conversation (merged into turns) for Memory Bank at the end of the call."""
+        if role == "caller":
+            self.caller_said.append((time.monotonic(), text))
         if self.transcript and self.transcript[-1][0] == role:
             self.transcript[-1] = (role, self.transcript[-1][1] + text)
         else:
             self.transcript.append((role, text))
 
+    async def show_language(self, said: str | None = None) -> None:
+        """The language on screen and in the case. Hindi and Hinglish sound the same to the ear, so for those code decides
+        from the caller's words (the model's label varied between takes for the same caller); it is checked again as
+        their words arrive, since the model labels the language before the transcript of what it heard comes in."""
+        if said:
+            self.language_said = said
+        lang = self.language_said
+        if lang in ("hindi", "hinglish"):
+            lang = hindi_or_hinglish(" ".join(t for _, t in self.caller_said)) or lang
+        if lang and lang != self.language_shown:
+            self.language_shown = lang
+            if self.case_id:
+                ledger.update(self.case_id, language=lang)
+            await self.send({"type": "language", "language": lang})
+
+    async def _caller_answered(self, timeout: float) -> bool:
+        """Wait until the caller has said something and paused (0.6 s), up to `timeout` seconds."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if self.caller_said and time.monotonic() - max(self.last_caller_at, self.caller_said[-1][0]) > 0.6:
+                return True
+            await asyncio.sleep(0.1)
+        return bool(self.caller_said)
+
     def heard_caller(self) -> None:
         self.last_caller_at = time.monotonic()
         self.recent.clear()  # after the caller speaks, system checks are fresh again
 
-    def agent_spoke(self, nbytes: int = 0) -> None:
+    def agent_spoke(self, nbytes: int = 0) -> float | None:
+        """Note agent audio. Returns the reply time when this audio starts a reply to the caller: from the end of their
+        speech to the agent's first audio. Not for an update the agent brings on its own much later (a dispatcher's
+        decision a minute on is not a one-minute reply)."""
         now = time.monotonic()
+        reply = None
         self.playback_end = max(self.playback_end, now) + nbytes / OUT_BYTES_PER_S
         for action, asked in self.readback_at.items():
             if action not in self.readback_heard and now >= asked:
                 self.readback_heard[action] = now
         if not self._agent_turn_open or now - self.last_agent_audio_at > 0.6:  # a new spoken turn
+            prev = self.agent_turns[-1] if self.agent_turns else 0.0
+            if self.caller_voice_at > prev and 0 <= now - self.caller_voice_at < 15:
+                reply = now - self.caller_voice_at
             self.agent_turns.append(now)
             self._agent_turn_open = True
         self.last_agent_audio_at = now
+        return reply
+
+    def caller_cut_in(self) -> bool:
+        """Is this caller speech a barge-in? Only fresh speech: the agent has been talking for over a second, and the
+        caller had gone quiet before the agent began (a lagging transcript of their last sentence mustn't mute the reply)."""
+        now = time.monotonic()
+        if self.muted_turn:
+            return False
+        if self.playback_end - now > 0.3:  # the caller is still hearing audio the model already finished
+            return True
+        talking = now - self.last_agent_audio_at < 0.5 and self.agent_turns and now - self.agent_turns[-1] > 1.0
+        return bool(talking) and self.last_caller_at < self.agent_turns[-1] - 0.3
 
     def agent_turn_ended(self) -> None:
         self._agent_turn_open = False
@@ -242,7 +297,14 @@ class Call:
         that came before the read-back was spoken (the caller answering the earlier question) doesn't count either.
         """
         heard = self.readback_heard.get(action)
+        self.confirm_note = ""
         if claimed and heard is not None and self.last_caller_at > heard + READBACK_MIN_HEARD_S:
+            said = " ".join(t for at, t in self.caller_said if at > heard)
+            if said and not said_yes(said):
+                # Demo recording: a TV word ("baarish ke") after the read-back was taken as the yes. Code checks the
+                # words: a clear yes, and no "nahi"/"ruko" in it. The read-back stays open for the real answer.
+                self.confirm_note = f"the caller hasn't clearly said yes (heard: '{said.strip()[:80]}'); ask them to confirm"
+                return False
             self.readback_at.pop(action, None)
             self.readback_heard.pop(action, None)
             return True
@@ -465,8 +527,7 @@ class Call:
                 return {"ok": True, "note": "the caller has been upset for two turns: offer a specialist now (SOP-05 §1)"}
             return {"ok": True}
         if name == "set_language":
-            ledger.update(self.case_id, language=a.get("language"))
-            await self.send({"type": "language", "language": a.get("language")})
+            await self.show_language(a.get("language"))
             return {"ok": True}
         if name == "search_knowledge":
             r = knowledge.search(a.get("query", ""))
@@ -480,7 +541,7 @@ class Call:
                 return {"ok": False, "problem": "nothing to undo on this call"}
             if not self.confirmed("undo", bool(a.get("caller_confirmed"))):
                 what = "the reactivation request" if self.undo[-1]["kind"] == "reactivation" else "the technician visit request"
-                return {"ok": False, "readback_required": True, "will_undo": what, "say": READBACK["undo"]}
+                return {"ok": False, "readback_required": True, "will_undo": what, "say": READBACK["undo"], **({"note": self.confirm_note} if self.confirm_note else {})}
             last = self.undo.pop()
             if last["kind"] == "reactivation":
                 isp.cancel_reactivation(cust)
@@ -492,7 +553,7 @@ class Call:
                               dispatch_decision={"approved": False, "cancelled": True, "note": "withdrawn at the caller's request", "at": isp.now()})
                 await self.note("action", "field visit request withdrawn at the caller's request (undo)", "dispatch")
                 if pend and self.session:
-                    await self.respond(pend[0], pend[1], {"cancelled": True, "reason": "caller withdrew the request"})
+                    await self.finish_visit(pend, {"cancelled": True, "reason": "caller withdrew the request"})
                 return {"ok": True, "undone": "field visit request"}
             return {"ok": False, "problem": f"can't undo {last['kind']}"}
         if name == "handoff_to_human":
@@ -504,6 +565,14 @@ class Call:
             await self.set_stage("handoff", reason)
             return {"ok": True, "say": "Tell the caller a LineOne specialist has the full case and will call back within 15 minutes (8 AM–10 PM); ask if anything else is urgent."}
         if name == "find_customer":
+            mob = "".join(ch for ch in (a.get("mobile") or "") if ch.isdigit())[-10:]
+            if mob and mob == self.caller_number and not self.caller_said:
+                # Demo recording: the agent looked the caller up from caller ID before they had said a word, then
+                # explained the bill before they had said what was wrong. Caller ID identifies; the caller confirms.
+                # Answering "wait" at once gave the model a fresh turn and it greeted a second time, over the caller's
+                # reply. Hold the answer instead (the model waits on this tool, silent) until the caller has spoken.
+                if not await self._caller_answered(CALLER_ID_HOLD_S):
+                    return {"found": False, "wait": "Let the caller confirm it's them and say what's wrong first; then call again."}
             c = isp.find_customer(a.get("customer_id"), a.get("mobile"))
             short = _incomplete_id(a.get("customer_id"), a.get("mobile"))
             self.id_tries += 0 if c else 1
@@ -610,7 +679,7 @@ class Call:
             if pend:  # fixed on the call: the technician isn't needed any more
                 ledger.update(self.case_id, status="open", dispatch_decision={"approved": False, "cancelled": True, "note": "line restored on the call", "at": isp.now()})
                 await self.note("action", "field visit request withdrawn: line restored on the call", "agent")
-                await self.respond(pend[0], pend[1], {"cancelled": True, "reason": "line restored after the caller's fix; no technician needed"})
+                await self.finish_visit(pend, {"cancelled": True, "reason": "line restored after the caller's fix; no technician needed"})
             return {"name": a["name"], "result": result}
         if name == "assess_case":
             ev = ledger.evidence(self.case_id)
@@ -632,7 +701,7 @@ class Call:
             if (isp.account(cust).get("last_payment") or {}).get("status") == "processing":
                 return {"ok": False, "problem": "a payment is already processing; service returns on its own after settlement (SOP-03 §2). Don't raise a reactivation."}
             if not self.confirmed("reactivation", bool(a.get("caller_confirmed"))):
-                return {"ok": False, "readback_required": True, "say": READBACK["reactivation"]}
+                return {"ok": False, "readback_required": True, "say": READBACK["reactivation"], **({"note": self.confirm_note} if self.confirm_note else {})}
             r = isp.reactivation_request(cust)
             self.undo.append({"kind": "reactivation", "at": isp.now()})
             await self.note("action", "reactivation raised; completes on payment (caller confirmed)", "billing", r)
@@ -647,6 +716,7 @@ class Call:
             await self.note("action", f"field visit requested for dispatcher approval: {a.get('summary', '')}", "dispatch",
                             {"evidence": len(case.get("entries", []))})
             await self.send({"type": "dispatch_requested"})
+            asyncio.create_task(self._visit_interim(call_id, name))
             return None
         if name == "close_case":
             v = ledger.get(self.case_id).get("verdict") or {}
@@ -676,6 +746,41 @@ class Call:
             await self.session.send_client_content(
                 turns=types.Content(role="user", parts=[types.Part(text=f"[router photo reading] {vision.summarize(reading)}")]), turn_complete=True)
 
+    async def _visit_interim(self, call_id: str, name: str) -> None:
+        """The visit request used to be answered only when a person decided, maybe a minute later, and the model sometimes
+        ended its turn and said nothing (demo take: 15 s of silence with the caller waiting, until they spoke). Answer
+        now: silent if the agent is already telling the caller, otherwise it gives the agent a turn."""
+        asked = time.monotonic()
+        while time.monotonic() - asked < MUTE_WAIT_S:
+            if self.last_agent_audio_at > asked - 0.3:
+                break
+            await asyncio.sleep(0.1)
+        speaking = self.last_agent_audio_at > asked - 0.3
+        if "dispatch" not in self.pending or not self.session:  # decided (or withdrawn) already
+            return
+        # A final answer: an interim one (will_continue) hung the Live session in a demo take (no turns, no caller
+        # transcription, until it reconnected minutes later). The outcome comes later as a system update instead.
+        self.answered_early.add(call_id)
+        await self.respond(call_id, name, {"status": "with the dispatcher, decision pending", "say": (
+            "Tell the caller now, briefly: what the checks found and why a technician is needed, and that a dispatcher is "
+            "approving the visit while they stay on the line. The decision will reach you as a system update.")},
+            "SILENT" if speaking else "WHEN_IDLE")
+
+    async def finish_visit(self, pend: tuple[str, str], result: dict[str, Any]) -> None:
+        """The outcome of a visit request: the tool's answer if it is still open, else a system update."""
+        if pend[0] not in self.answered_early:
+            await self.respond(pend[0], pend[1], result)
+            return
+        if not self.session:
+            return
+        try:
+            await self.session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
+                f"[system update, not the caller] The technician visit request: {json.dumps(result, ensure_ascii=False)}. "
+                f"{result.get('say') or 'Tell the caller now, briefly.'}"))]), turn_complete=True)
+        except Exception as e:
+            log.warning("visit outcome to the live call failed: %r", e)
+        await self.send({"type": "tool", "name": pend[1], "result": result})
+
     async def on_decision(self, approved: bool, note: str) -> None:
         status = "dispatched" if approved else "visit_declined"
         ledger.update(self.case_id, status=status, dispatch_decision={"approved": approved, "note": note, "at": isp.now()})
@@ -683,8 +788,23 @@ class Call:
         await self.set_stage("close", f"dispatcher {'approved' if approved else 'declined'}")
         pend = self.pending.pop("dispatch", None)
         if pend and self.session:
-            await self.respond(pend[0], pend[1], {"approved": approved, "note": note,
-                                                 "say": "tell the caller the technician visit is booked (today 4–6 PM, with the right part)" if approved else "tell the caller what happens instead"})
+            await self.finish_visit(pend, {"approved": approved, "note": note,
+                                           "say": "tell the caller the technician visit is booked (today 4–6 PM, with the right part)" if approved else "tell the caller what happens instead"})
+
+    async def on_outage(self, o: dict[str, Any]) -> None:
+        """The NOC declared an outage in this caller's area while they are on the line: they hear the cause and fix time
+        now, not on their next call."""
+        await self.note("observation", f"area outage declared by {o.get('approved_by')}: {o.get('cause')}, fix {o.get('eta')}",
+                        "outage", o)
+        if not self.session:
+            return
+        try:
+            await self.session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
+                f"[system update, not the caller] The NOC ({o.get('approved_by')}) has just declared an outage at {o.get('building')}: "
+                f"{o.get('cause')}; fix expected {o.get('eta')}. Tell the caller now, in one or two short sentences in their "
+                "language: what is wrong and the fix time; nothing for them to do, no technician needed."))]), turn_complete=True)
+        except Exception as e:
+            log.warning("outage update to the live call failed: %r", e)
 
     def close(self) -> None:
         if self.unwatch:
@@ -700,6 +820,40 @@ class Call:
                 asyncio.get_running_loop().create_task(memory.learn_from_call(self.customer_id, list(self.transcript)))
             except RuntimeError:  # no loop (tests): nothing to learn into
                 pass
+
+
+# Everyday English words in Indian speech, in Latin and in Devanagari (the transcriber writes Hindi speech in either).
+# Hindi with any of these is Hinglish; romanised Hindi alone ("haan ji, main bol raha hoon") is still Hindi.
+_ENGLISH_WORDS = re.compile(
+    r"\b(internet|net|router|modem|wifi|wi-fi|technician|line|bill|billing|payment|pay|paid|upi|autopay|light|red|green|"
+    r"cable|wire|fibre|fiber|plan|recharge|speed|slow|network|connection|signal|los|customer|id|mobile|number|phone|otp|"
+    r"account|office|work|call|problem|complaint|service|sorry|please|ok|okay|thank\s?you|thanks|tv|video|online|"
+    r"building|area|outage|engineer|visit|time)\b|"
+    r"इंटरनेट|नेट|राउटर|मॉडेम|वाईफाई|वाई-फाई|टेक्निशियन|टेक्नीशियन|लाइन|बिल(?!्)|पेमेंट|यूपीआई|लाइट|रेड|केबल|वायर|फाइबर|"
+    r"प्लान|रिचार्ज|स्पीड|स्लो|नेटवर्क|कनेक्शन|सिग्नल|कस्टमर|आईडी|मोबाइल|नंबर|फोन|फ़ोन|ओटीपी|अकाउंट|ऑफिस|कॉल|"
+    r"प्रॉब्लम|प्रोब्लम|कंप्लेंट|सर्विस|सॉरी|प्लीज|ओके|थैंक|टीवी|वीडियो|ऑनलाइन|बिल्डिंग|एरिया|इंजीनियर|विज़िट|टाइम",
+    re.I)
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def hindi_or_hinglish(caller_text: str) -> str | None:
+    """Hindi or Hinglish, from what the caller said: Hindi speech (in either script) with everyday English words in it
+    is Hinglish. The model's own label varied between takes for the same caller clip. None if there's nothing to go on."""
+    if not caller_text.strip():
+        return None
+    return "hinglish" if _ENGLISH_WORDS.search(caller_text) else "hindi"
+
+
+_YES = re.compile(r"\b(haa?n?|haanji|ji|jee|yes|yeah|yep|yup|ok|okay|theek|thik|sahi|bilkul|zaroor|confirm|correct|"
+                  r"kar\s?do|karo|avunu|avnu|sare|sari|seri|aama|aamaa|aamam|howdu|hoy|ho)\b|हाँ|हां|जी|ठीक|सही|बिल्कुल|"
+                  r"అవును|సరే|ஆமா|சரி|ಹೌದು|ಸರಿ|হ্যাঁ|হাঁ|હા", re.I)
+_NO = re.compile(r"\b(nahi|nahin|nai|no|nope|ruko|mat|wait|stop|nako|illa|illai|vaddu|ledu|beda)\b|नहीं|नही|मत|रुको|"
+                 r"వద్దు|లేదు|இல்லை|வேண்டாம்|ಬೇಡ|না", re.I)
+
+
+def said_yes(text: str) -> bool:
+    """A clear yes to a read-back, in any of the languages Saboot speaks, with no no in it."""
+    return bool(_YES.search(text)) and not _NO.search(text)
 
 
 def _incomplete_id(customer_id: str | None, mobile: str | None) -> str | None:
@@ -806,24 +960,36 @@ async def pump(call: Call) -> None:
         if sc.model_turn:
             for p in sc.model_turn.parts:
                 if p.inline_data and p.inline_data.data:
-                    call.agent_spoke(len(p.inline_data.data))
+                    if call.muted_turn:  # the caller cut in: the rest of this turn isn't played to them
+                        continue
+                    reply = call.agent_spoke(len(p.inline_data.data))
                     await call.send_audio(p.inline_data.data)
+                    if reply is not None:
+                        await call.send({"type": "reply_time", "s": round(reply, 2)})
         if sc.input_transcription and sc.input_transcription.text:
             if sc.input_transcription.text.strip():
-                if call.playback_end - time.monotonic() > 0.3 and not sc.interrupted:
-                    # The model already finished generating, so it won't interrupt itself, but the caller is still
-                    # hearing that audio and is talking over it: cut playback on their side (barge-in).
+                if call.caller_cut_in() and not sc.interrupted:
+                    # The caller is talking over the agent and the model kept going (it doesn't always yield: demo
+                    # recording), or it already finished generating and the caller is still hearing it. Do what a phone
+                    # system does: stop playback on their side and drop the rest of this agent turn. The model still
+                    # hears the caller and answers them next.
                     call.playback_end = 0.0
+                    call.muted_turn = True
                     call.agent_turn_ended()
                     await call.send({"type": "interrupted", "by": "caller"})
                 call.heard_caller()
                 call.add_transcript("caller", sc.input_transcription.text)
-            await call.send({"type": "transcript", "role": "caller", "text": sc.input_transcription.text})
-        if sc.output_transcription and sc.output_transcription.text:
+                if call.language_said in ("hindi", "hinglish"):
+                    await call.show_language()
+            # shown in Latin letters like the agent's lines; the ledger and memory keep what was transcribed
+            await call.send({"type": "transcript", "role": "caller", "text": translit.romanize(sc.input_transcription.text)})
+        if sc.output_transcription and sc.output_transcription.text and not call.muted_turn:
             text = clean_transcript(call, sc.output_transcription.text)
             if text.strip(" .…"):
                 call.add_transcript("agent", text)
-                await call.send({"type": "transcript", "role": "agent", "text": text})
+                await call.send({"type": "transcript", "role": "agent", "text": translit.romanize(text)})
+        if sc.turn_complete or sc.interrupted:
+            call.muted_turn = False
         if sc.turn_complete:
             call.agent_turn_ended()
             await call.send({"type": "turn_complete", "t": time.time()})

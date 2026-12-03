@@ -88,3 +88,20 @@ def test_a_caller_finishing_their_sentence_is_not_a_barge_in():
     g.process(quiet[: 16000 * 2 * 8 // 10])  # 0.8 s pause; the agent starts talking
     g.agent_talking = True
     assert any(array.array("h", g.process(word)))  # "one seven…" still gets through
+
+
+def test_a_tv_switched_on_mid_call_is_learned_as_the_room():
+    """Demo recording: the TV came on 2 s into the call, after the gate had learned a silent room; the gate then
+    treated the TV as the caller and Gemini never got a turn."""
+    speech = voice_eval.load_clip("cid_yes")
+    room = voice_eval.Room(12.0, voice_eval._rms(speech))
+    silence = bytes(16000 * 2)  # 1 s of a silent room at the start of the call
+    tv_on = room.mix(bytes(16000 * 2 * 25))  # then the TV, for 25 s
+    g = NearFieldGate()
+    o = _frames(g.process(silence + tv_on))
+    late_tv = o[-250:]  # the last 5 s of TV alone
+    assert sum(1 for f in late_tv if any(f)) / len(late_tv) < 0.1
+    after = _frames(g.process(room.mix(speech)))
+    loud = [i for i, f in enumerate(_frames(speech)) if _db(f) > -35]
+    assert sum(1 for i in loud if i < len(after) and any(after[i])) / len(loud) > 0.8  # and the caller still gets through
+

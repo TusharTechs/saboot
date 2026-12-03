@@ -47,6 +47,10 @@ class NearFieldGate:
         self.learn = int(learn_s * 50)  # the first frames are the room before the caller talks (the agent greets first)
         self.stuck = int(stuck_open_s * 50)  # open this long without a break: it's the room getting louder, not a caller
         self.run = 0  # consecutive open frames
+        # A TV switched on mid-call: open nearly all the time for 8 s is the room, not a caller (a caller pauses for
+        # the agent). Its own pauses break any "open without a break" rule, so this looks at the share of time open.
+        self.opens: deque[bool] = deque(maxlen=500)  # 10 s
+        self.room_duty = 0.9
         self.above = 0  # consecutive loud frames
         self.left = 0  # hold frames left
         self.buf = b""
@@ -73,13 +77,13 @@ class NearFieldGate:
     def is_open(self) -> bool:
         return self.left > 0
 
-    def _learn(self, level: float) -> None:
+    def _learn(self, level: float, force: bool = False) -> None:
         """Learn a frame as room sound, unless it is far above the quiet end of what we've heard: a caller who talks
         from the first moment must not be learned as the room (their pauses drop to the room's floor; a TV's don't
         rise above it by much)."""
         xs = sorted(self.recent)
         quiet = xs[int(0.1 * (len(xs) - 1))] if xs else self.floor
-        if level <= quiet + self.room_span_db:
+        if force or level <= quiet + self.room_span_db:
             self.background.append(max(level, self.floor))
 
     def process(self, pcm: bytes) -> bytes:
@@ -107,7 +111,11 @@ class NearFieldGate:
                     self._learn(level)
             self.run = self.run + 1 if self.left > 0 else 0
             self.shut_run = 0 if self.left > 0 else self.shut_run + 1
-            if self.run > self.stuck:  # adapt: the room itself got louder
+            self.opens.append(self.left > 0)
+            busy = len(self.opens) == self.opens.maxlen and sum(self.opens) > self.room_duty * len(self.opens)
+            if busy:  # adapt: open 90% of 10 s is the room, even one with silent gaps (a TV between sentences)
+                self._learn(level, force=True)
+            elif self.run > self.stuck:  # adapt: the room itself got louder
                 self._learn(level)
             if self.left > 0:
                 self.open_frames += 1

@@ -448,3 +448,153 @@ def test_the_verdict_is_recorded_when_the_checks_are_in_even_if_the_model_never_
         await c.run_tool("assess_case", {}, "2")  # the model asking afterwards doesn't add a second verdict
         assert sum(e["kind"] == "verdict" for e in ledger.get(c.case_id)["entries"]) == 1
     run(go())
+
+
+def test_only_a_real_yes_confirms_in_any_language():
+    yes = ["Haan, sahi hai.", "haan ji", "Theek hai, kar do", "yes please", "అవును, సరిగ్గా ఉంది.", "Aamaa, sari", "हाँ, सही है", "ok"]
+    no = ["Nahi ruko", "बारिश के", "Aaj ki taaza khabar.", "no wait", "వద్దు", "illai", "haan... nahi nahi ruko"]
+    assert all(call.said_yes(t) for t in yes), [t for t in yes if not call.said_yes(t)]
+    assert not any(call.said_yes(t) for t in no), [t for t in no if call.said_yes(t)]
+
+
+def test_a_tv_fragment_after_the_readback_does_not_confirm():
+    """Demo recording: "बारिश के" from the TV, after the read-back, raised the reactivation."""
+    async def go():
+        c = await billing_call()
+        assert (await c.run_tool("request_reactivation", {}, "2"))["readback_required"]
+        c.agent_spoke(4800); c.agent_turn_ended()
+        c.add_transcript("caller", "बारिश के"); c.heard_caller()
+        r = await c.run_tool("request_reactivation", {"caller_confirmed": True}, "3")
+        assert r["ok"] is False and "hasn't clearly said yes" in r["note"]
+        c.add_transcript("caller", " Haan, sahi hai."); c.heard_caller()
+        assert (await c.run_tool("request_reactivation", {"caller_confirmed": True}, "4"))["ok"]
+    run(go())
+
+
+def test_caller_id_waits_for_the_caller_to_confirm(monkeypatch):
+    async def go():
+        c, _ = new_call()
+        c.caller_number = "9849011327"
+        monkeypatch.setattr(call, "CALLER_ID_HOLD_S", 0.3)  # nobody answers: after the hold, tell the model to wait
+        r = await c.run_tool("find_customer", {"mobile": "9849011327"}, "1")
+        assert r["found"] is False and "confirm" in r["wait"] and c.customer_id is None
+        c.add_transcript("caller", "Haan ji, main hi bol raha hoon."); c.heard_caller()
+        assert (await c.run_tool("find_customer", {"mobile": "9849011327"}, "2"))["found"]
+    run(go())
+
+
+def test_caller_id_lookup_is_held_until_the_caller_answers(monkeypatch):
+    """Answering "wait" at once made the agent greet a second time over the caller; the lookup waits instead."""
+    async def go():
+        c, _ = new_call()
+        c.caller_number = "9849011327"
+        lookup = asyncio.create_task(c.run_tool("find_customer", {"mobile": "9849011327"}, "1"))
+        await asyncio.sleep(0.3)
+        assert not lookup.done()  # silent: the model is still waiting on the tool
+        c.add_transcript("caller", "Haan, Rajesh bol raha hun."); c.heard_caller()
+        r = await asyncio.wait_for(lookup, 3)
+        assert r["found"] and c.customer_id
+    run(go())
+
+
+def test_barge_in_only_for_fresh_speech_over_a_talking_agent():
+    import time as _t
+    now = _t.monotonic()
+    c, _ = new_call()
+    c.last_caller_at = now - 3.0  # the caller finished their sentence 3 s ago
+    c.agent_turns, c.last_agent_audio_at, c._agent_turn_open = [now - 2.0], now - 0.1, True  # agent talking for 2 s
+    assert c.caller_cut_in()  # new caller speech now is a barge-in
+    c.muted_turn = True
+    assert not c.caller_cut_in()  # once per agent turn
+    c2, _ = new_call()
+    c2.last_caller_at = now - 1.0  # the caller was still talking when the agent began…
+    c2.agent_turns, c2.last_agent_audio_at, c2._agent_turn_open = [now - 1.2], now - 0.1, True
+    assert not c2.caller_cut_in()  # …so this is a lagging transcript of that, not a barge-in
+    c3, _ = new_call()
+    c3.last_caller_at = now - 3.0
+    c3.agent_turns, c3.last_agent_audio_at, c3._agent_turn_open = [now - 0.5], now - 0.1, True  # agent only just started
+    assert not c3.caller_cut_in()
+
+
+def test_a_visit_request_is_answered_at_once_and_the_decision_follows_as_an_update(monkeypatch):
+    """Demo take: the visit request had no answer until the dispatcher decided, and the agent sat silent for 15 s.
+    Now it is answered at once, and the decision arrives later as a system update."""
+    from google.genai import types
+    monkeypatch.setattr(call, "MUTE_WAIT_S", 0.2)
+    sent = []
+
+    class FakeSession:
+        async def send_tool_response(self, function_responses):
+            sent.extend(function_responses)
+
+        async def send_context_update(self, **_):
+            pass
+
+        async def send_client_content(self, turns=None, **_):
+            told.append(turns.parts[0].text)
+
+    told = []
+
+    async def go():
+        isp.seed()
+        c, _ = new_call()
+        c.session = FakeSession()
+        c.customer_id = "HY62039915"
+        c.case_id = ledger.open_case("HY62039915")
+        assert await c.run_tool("request_field_visit", {"summary": "LOS red again, reseated 10 days ago"}, "v1") is None
+        await asyncio.sleep(0.5)
+        assert len(sent) == 1 and sent[0].id == "v1" and not sent[0].will_continue  # will_continue hung the session live
+        assert sent[0].scheduling == types.FunctionResponseScheduling.WHEN_IDLE  # the agent was quiet: give it a turn
+        await c.on_decision(True, "today 4-6 PM")
+        assert len(sent) == 1 and "approved" in told[-1] and "not the caller" in told[-1]  # the decision: a system update
+    run(go())
+
+
+def test_reply_time_runs_from_the_end_of_caller_speech_and_skips_late_updates():
+    """Demo take: the browser's meter read 0.03 s with a TV on (the room counted as the caller) and 44 s when a
+    dispatcher's decision came in a minute later. The server times replies from the noise gate instead."""
+    import time as _t
+    c, _ = new_call()
+    c.caller_voice_at = _t.monotonic() - 1.4  # the caller stopped 1.4 s ago
+    r = c.agent_spoke(4800)
+    assert r is not None and 1.3 < r < 1.6
+    assert c.agent_spoke(4800) is None  # the same turn, not a new reply
+    c.agent_turn_ended()
+    c.agent_turns[-1] -= 30; c.last_agent_audio_at -= 30  # half a minute later, with the caller silent since
+    c.caller_voice_at = _t.monotonic() - 20
+    assert c.agent_spoke(4800) is None  # an update the agent brings on its own is not a reply
+
+
+def test_hindi_or_hinglish_is_decided_from_the_callers_words():
+    """The model labelled the same Hinglish caller 'hindi' in one take and 'hinglish' in another."""
+    assert call.hindi_or_hinglish("हां, मैं अंजली बोल रही हूं। इंटरनेट अचानक बंद हो गया। राउटर पर लाल बत्ती जल रही है।") == "hinglish"
+    assert call.hindi_or_hinglish("Haan ji, main hi bol raha hoon. Mera internet kal raat se band hai, technician bhejo.") == "hinglish"
+    assert call.hindi_or_hinglish("हां जी, मैं ही बोल रहा हूं, कल रात से कुछ नहीं चल रहा।") == "hindi"
+    assert call.hindi_or_hinglish("haan ji main hi bol raha hoon") == "hindi"
+    assert call.hindi_or_hinglish("बिल्कुल, मेज़ पे रखा है") == "hindi"  # "bilkul" isn't "bill"; "pe" is Hindi for "on"
+    assert call.hindi_or_hinglish("") is None
+
+    async def go():
+        c, sent = new_call()
+        c.add_transcript("caller", "Internet band hai, router pe laal batti.")
+        await c.run_tool("set_language", {"language": "hindi"}, "1")
+        assert [e for e in sent if e.get("type") == "language"][-1]["language"] == "hinglish"
+        await c.run_tool("set_language", {"language": "tamil"}, "2")  # other languages are the model's call
+        assert [e for e in sent if e.get("type") == "language"][-1]["language"] == "tamil"
+    run(go())
+
+
+def test_the_language_label_is_corrected_when_the_callers_words_arrive():
+    """Demo take: the model called set_language('hindi') on hearing the caller, before their transcript came in, so the
+    rule had nothing to read and the screen said 'hindi' for a Hinglish caller."""
+    async def go():
+        c, sent = new_call()
+        await c.run_tool("set_language", {"language": "hindi"}, "1")
+        assert [e for e in sent if e.get("type") == "language"][-1]["language"] == "hindi"
+        c.add_transcript("caller", "Haan, main Anjali bol rahi hoon. Internet achanak band ho gaya.")
+        await c.show_language()
+        assert [e for e in sent if e.get("type") == "language"][-1]["language"] == "hinglish"
+        n = len(sent)
+        await c.show_language()  # unchanged: nothing new is sent
+        assert len(sent) == n
+    run(go())
