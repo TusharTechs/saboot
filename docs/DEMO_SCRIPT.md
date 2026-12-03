@@ -10,7 +10,7 @@ A TV plays news quietly in the room for the first call.
 | Indian language / code-switching, background noise | Call 1 in Hinglish with the TV on; a Telugu caller in the 0:58 cut |
 | Grounded in organisational knowledge | Call 1, 0:30: "SOP-03 §2" chip in the ledger, the agent says it |
 | Real backend action | Reactivation / outage proposal / technician booking, each a ledger action |
-| Human oversight and hand-off | Call 2: a named NOC engineer declares the outage; Call 3: the dispatcher approves |
+| Human oversight and hand-off | Call 2: a named NOC engineer declares the outage; Call 3: the dispatcher approves in Gemini Enterprise |
 | Visible latency | The "Reply time" meter on every turn |
 | Measurable ROI | "Call cost" meter (₹, measured) and the Insights page |
 
@@ -50,8 +50,11 @@ Venkata's number so caller ID recognises him and he only confirms; with the TV o
 - Caller: "Phir se cable nikal ke laga doon kya?" Agent: no, and why.
 - (Optional, if the agent asks for a photo) point the phone camera at a router: the agent describes the lights live
   ("LOS light laal dikh rahi hai") while the photo reading goes into the ledger.
-- Dispatcher chats with the **Dispatch agent**: "I'm Ravi. Show me the evidence for this case and approve if SOP-02
-  allows." The agent checks policy and approves; on the call, the agent tells Rajesh the slot.
+- Cut to **Gemini Enterprise** (the `Saboot Ops` app → Agents → **Saboot Dispatch**). The dispatcher types: "I'm Ravi.
+  Show me the evidence for the latest case and approve the visit for today 4–6 PM if SOP-02 allows." The agent pulls
+  the evidence pack, runs the policy check and approves; back on the call, the agent tells Rajesh the slot.
+  Caption: "Staff work with the same agents in Gemini Enterprise." (First use: click Allow when Gemini Enterprise asks
+  to run the agent.)
 
 **1:20–1:38 · Insights & ROI** (`/insights`)
 - Tiles: closed on the call, AI cost per minute (vs ₹2 target), cost per resolved call, net saved (assumptions
@@ -65,7 +68,8 @@ Venkata's number so caller ID recognises him and he only confirms; with the TV o
 - **Capture the agent's voice.** macOS's built-in recorder (Cmd+Shift+5) records the mic only. Use OBS Studio: a
   "Display Capture" (or window) source plus "macOS Audio Capture" for Chrome's audio, and your mic. Check one test
   clip has both voices before the real takes.
-- **Before each take:** open `/?code=…`, `/dispatcher?code=…` and `/insights?code=…`; click "Reset demo data"; set
+- **Before each take:** open `/?code=…`, `/dispatcher?code=…`, `/insights?code=…` and the Gemini Enterprise app
+  (https://vertexaisearch.cloud.google.com/home/cid/546df8af-2de0-4da6-bffd-ea5db2ac2441); click "Reset demo data"; set
   "Calling from" (Call 1: Venkata); press the set-up button the call needs (Call 2: "Building fault"; Call 3:
   "Repeat fault"). Allow the microphone and camera once in Chrome.
 - **Room:** a TV or YouTube news at a normal volume behind you for Call 1; speakers on (not headphones) so the noise

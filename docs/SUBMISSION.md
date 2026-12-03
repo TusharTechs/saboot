@@ -40,7 +40,8 @@ fault in a dozen ways and languages.
 6. **Action.** Raise or cancel a reactivation (after a spoken read-back and "haan"), file a building fault with the
    Network Ops agent over A2A, request a technician from the Dispatch agent, or hand off to a person with the case.
 7. **Human oversight.** A dispatcher approves visits and a named NOC engineer declares outages, in a console or by
-   chatting with the ADK agents; the decision reaches the caller mid-call.
+   chatting with the same ADK agents inside **Gemini Enterprise** (registered over A2A); the decision reaches the caller
+   mid-call.
 8. **Memory and insights.** Agent Engine Memory Bank remembers the caller for next time; the Insights page flags
    clusters (one building, or one cause across the city) and Gemini writes the week's recurring themes.
 
@@ -77,7 +78,7 @@ technician" calls that Saboot closes save about ₹2.5 lakh).
 the README.
 
 ## Google Cloud and Gemini used
-Gemini Live API (native audio, NON_BLOCKING tools, `send_context_update` prompt cards, session resumption, context
+Gemini Enterprise (the staff app, with Saboot's agents registered over A2A), Gemini Live API (native audio, NON_BLOCKING tools, `send_context_update` prompt cards, session resumption, context
 compression, live video frames, `usage_metadata`), Gemini 3.8 Flash and 3.5 Flash-Lite (router photo), Gemini 4
 Hydrogen (back-office agents, insights themes), Gemini TTS (eval callers), Agent Development Kit, A2A, Agent Engine
 Memory Bank, Agent Platform Search (Discovery Engine), Cloud Run, Firestore, Cloud Build, IAM (private service with

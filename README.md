@@ -46,7 +46,8 @@ Caller (browser, or phone)          Cloud Run · us-east4                       
                              └─ A2A (Google ID token) ──▶ saboot-ops (private): ADK agents on gemini-4-hydrogen
                                                            · Network Ops: fleet health, outage proposals
                                                            · Dispatch: evidence packs, SOP-02 check, decisions
-Dispatcher console & Insights ◀── /api ──┘   humans approve visits and declare outages
+Dispatcher console, Insights ◀── /api ──┘   humans approve visits and declare outages
+Gemini Enterprise (staff) ──A2A v0.3──▶ saboot-ops (same agents)
 ```
 
 **Code decides what is true; Gemini talks.**
@@ -72,6 +73,10 @@ Dispatcher console & Insights ◀── /api ──┘   humans approve visits a
   recognised before anyone speaks; the caller just confirms. A spoken ID that comes out garbled ("AL7781339" for
   KL77813390) is matched to the nearest account only after the caller gives their name and code checks it; the agent
   never says a name first. Half an ID ("HY2048 …") makes the agent wait, not say "not found".
+- **Staff use the same agents in Gemini Enterprise.** Network Ops and Dispatch are registered as A2A agents in a
+  Gemini Enterprise app (`scripts/register_gemini_enterprise.py`): a dispatcher can ask for the evidence pack and
+  approve a visit there, and the caller hears it mid-call. Gemini Enterprise calls the private ops service with its
+  own service identity (Cloud Run IAM), over A2A v0.3 (the agents serve v1.0 with v0.3 compatibility).
 - **Agents propose, people decide.** The back-office agents are ADK `LlmAgent`s served with A2A. They can file
   proposals and evidence packs; declaring an outage or approving a visit takes a named human.
 - **Grounded.** Policy answers come only from Agent Platform Search passages and are cited ("SOP-03 §2") in speech

@@ -18,7 +18,8 @@ you can cut it off mid-sentence.
 ⚖️ Gemini talks; code decides what's true. A rules engine turns the evidence into a verdict, and every answer about
 policy cites the SOP it came from.
 🧑‍🔧 Agents propose, people decide: a Network Ops agent and a Dispatch agent (ADK, over A2A) file the paperwork,
-and a named human declares the outage or approves the technician, while the caller is still on the line.
+and a named human declares the outage or approves the technician, while the caller is still on the line. Staff
+talk to those same agents inside Gemini Enterprise.
 🧠 It remembers the caller (Memory Bank): "last time we reseated your cable; it's back, so this time it's the
 connector."
 
@@ -31,7 +32,7 @@ it's still above the ₹1–2 the Indian market aims for, and that's the next th
 The trick that surprised me most: swapping small "prompt cards" mid-call as the case moves on (identify → diagnose →
 billing / outage / dispatch), with only that stage's tools, cut the text the model re-reads on a call by 42%.
 
-Built with Gemini Live (native audio), Gemini 4, Agent Development Kit, A2A, Agent Engine Memory Bank, Agent Platform
+Built with Gemini Enterprise, Gemini Live (native audio), Gemini 4, Agent Development Kit, A2A, Agent Engine Memory Bank, Agent Platform
 Search and Cloud Run, on a fictional ISP with synthetic data.
 
 Thank you Google Cloud and YourStory for the hackathon. 🙏
