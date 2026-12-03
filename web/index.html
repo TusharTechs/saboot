@@ -4,36 +4,67 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Saboot · LineOne Fibre support</title>
+    <meta name="theme-color" content="#07110e" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2319b892'/%3E%3Cpath d='M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
-  <body>
+  <body class="app">
+    <div class="aurora" aria-hidden="true"></div>
     <header class="top">
-      <div class="brand">
-        <span class="mark" aria-hidden="true">स</span>
-        <div>
-          <h1>Saboot</h1>
-          <p>Evidence before engineers · LineOne Fibre support on Gemini Live</p>
-        </div>
-      </div>
-      <a class="link" href="/dispatcher" target="_blank" rel="noopener">Dispatcher console ↗</a>
+      <a class="brand" href="/" aria-label="Saboot home">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8" /></svg></span>
+        <span class="wordmark"><strong>Saboot</strong><small>Evidence before engineers</small></span>
+      </a>
+      <nav class="nav" aria-label="Views">
+        <a href="/" aria-current="page">Caller</a>
+        <a href="/dispatcher">Dispatcher</a>
+        <a href="/insights">Insights</a>
+      </nav>
+      <span id="live-pill" class="live-pill"><i></i><span id="live-text">Gemini Live · ready</span></span>
     </header>
 
     <main class="layout">
-      <section class="panel call">
-        <button id="call" class="call-btn" type="button"><span class="dot"></span><span id="call-label">Call support</span></button>
-        <p id="status" class="status">Talk in Hinglish, Hindi, Tamil, Tanglish or English. Have your customer ID or registered mobile ready.</p>
+      <section class="panel call" aria-label="Call">
+        <div class="stage-card">
+          <div class="orb-wrap">
+            <canvas id="viz" class="viz" width="440" height="440" aria-hidden="true"></canvas>
+            <button id="call" class="orb" type="button" aria-label="Call support">
+              <svg class="orb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg>
+              <span id="call-label">Call support</span>
+            </button>
+          </div>
+          <div class="state-row">
+            <span id="state" class="state">Ready when you are</span>
+            <span id="timer" class="timer">00:00</span>
+          </div>
+          <p id="status" class="status">Speak Hinglish, Hindi, Telugu, Tamil, Kannada, Bengali, Marathi or English. Have your customer ID or registered mobile ready.</p>
+        </div>
+
+        <ol id="stepper" class="stepper" aria-label="Call progress">
+          <li data-step="identify"><b>1</b><span>Identify</span></li>
+          <li data-step="check"><b>2</b><span>Check</span></li>
+          <li data-step="decide"><b>3</b><span id="decide-label">Decide</span></li>
+          <li data-step="resolve"><b>4</b><span>Resolve</span></li>
+        </ol>
+
+        <div class="systems" aria-label="Systems Saboot checks">
+          <span class="sys" data-sys="network"><i></i>Network<em>–</em></span>
+          <span class="sys" data-sys="billing"><i></i>Billing<em>–</em></span>
+          <span class="sys" data-sys="outage"><i></i>Outage feed<em>–</em></span>
+          <span class="sys" data-sys="neighbourhood"><i></i>Neighbours<em>–</em></span>
+        </div>
+
         <div class="meters">
-          <div><span>Reply time</span><strong id="latency">–</strong></div>
-          <div><span>Language</span><strong id="language">–</strong></div>
-          <div><span>Case</span><strong id="case">–</strong></div>
-          <div title="The prompt card the agent is on; code switches it from the verdict"><span>Stage</span><strong id="stage">–</strong></div>
-          <div title="Measured from the Live API's usage_metadata: tokens by modality × the per-token price"><span>Call cost</span><strong id="cost">–</strong></div>
+          <div class="meter"><span>Reply time</span><strong id="latency">–</strong></div>
+          <div class="meter"><span>Language</span><strong id="language">–</strong></div>
+          <div class="meter" title="The prompt card the agent is on; code switches it from the verdict"><span>Stage</span><strong id="stage">–</strong></div>
+          <div class="meter" title="Measured from the Live API's usage_metadata: tokens by modality × the per-token price"><span>Call cost</span><strong id="cost">–</strong><small id="cost-rate" class="meter-sub"></small></div>
         </div>
 
         <div id="camera" class="camera" hidden>
-          <p id="camera-reason" class="camera-reason">Point the camera at your router's lights.</p>
+          <div class="camera-head"><p id="camera-reason" class="camera-reason">Point the camera at your router's lights.</p><span class="badge-live"><i></i>Gemini sees this live</span></div>
           <video id="video" playsinline muted></video>
           <div class="camera-actions">
             <button id="snap" type="button" class="primary">Send photo</button>
@@ -42,11 +73,14 @@
         </div>
         <p id="photo-status" class="photo-status" hidden></p>
 
-        <ol id="transcript" class="transcript" aria-live="polite"></ol>
+        <div class="convo">
+          <div class="convo-head"><h2>Conversation</h2><span id="speaking" class="speaking" hidden><i></i><i></i><i></i>Saboot is speaking</span></div>
+          <ol id="transcript" class="transcript" aria-live="polite"></ol>
+          <p id="convo-empty" class="convo-empty">The conversation appears here as you talk.</p>
+        </div>
 
         <details class="demo">
-          <summary>Demo controls</summary>
-          <p>Simulate the network and billing side (mock OLT and billing) for the identified customer.</p>
+          <summary>Demo controls <small>mock OLT, billing and caller ID</small></summary>
           <label class="from">Calling from
             <select id="from" title="Caller ID: a registered mobile is recognised before anyone speaks; the caller just confirms">
               <option value="">Unknown number (say your ID)</option>
@@ -58,25 +92,40 @@
               <option value="9866203391">98662 03391 · Rajesh (repeat fault)</option>
             </select>
           </label>
+          <p class="demo-label">Before the call</p>
+          <div class="demo-row">
+            <button type="button" data-setup="/api/sim/building/kdp-srisai/fault" title="The splitter at Sri Sai Towers fails (Anjali, HY51207744)">Building fault (Sri Sai Towers)</button>
+            <button type="button" data-setup="/api/sim/HY62039915/unplug" title="Rajesh's cord, reseated 10 days ago, fails again (HY62039915)">Repeat fault (Rajesh)</button>
+            <button type="button" id="reset">Reset demo data</button>
+          </div>
+          <p class="demo-label">During the call</p>
           <div class="demo-row">
             <button type="button" data-sim="unplug">Fibre unplugged</button>
             <button type="button" data-sim="replug">Fibre back</button>
             <button type="button" data-sim="pay">Customer pays (UPI)</button>
-            <button type="button" data-setup="/api/sim/building/kdp-srisai/fault" title="Before the call: the splitter at Sri Sai Towers fails (Anjali, HY51207744)">Building fault (Sri Sai Towers)</button>
-            <button type="button" data-setup="/api/sim/HY62039915/unplug" title="Before the call: Rajesh's cord, reseated 10 days ago, fails again (HY62039915)">Repeat fault (Rajesh)</button>
-            <button type="button" id="reset">Reset demo data</button>
           </div>
-          <p class="hint">Demo customers: HY20481733 (bill pending) · HY39100581 (unplug test) · TS44661234 (weak fibre) · KL77813390 (area outage) · HY51207744 (building fault) · HY62039915 (repeat fault)</p>
+          <p class="hint">Customer IDs: HY20481733 bill failed · HY39100581 healthy line · TS44661234 weak fibre · KL77813390 area outage · HY51207744 building fault · HY62039915 repeat fault</p>
         </details>
       </section>
 
-      <section class="panel ledger-panel">
+      <section class="panel ledger-panel" aria-label="Evidence ledger">
         <div class="ledger-head">
-          <h2>Evidence ledger</h2>
-          <span id="customer" class="customer"></span>
+          <div>
+            <h2>Evidence ledger</h2>
+            <p class="ledger-sub">What the caller said, what the systems showed, the policy that applied, and the verdict the rules reached.</p>
+          </div>
+          <span id="case" class="case-id">–</span>
         </div>
-        <p class="ledger-sub">What the caller claimed, what the systems and camera showed, which company policy applied, what was tested, and the verdict.</p>
+        <div id="customer-card" class="customer-card" hidden>
+          <span id="cust-initials" class="avatar">–</span>
+          <div><strong id="customer"></strong><small id="cust-meta"></small></div>
+          <span class="verified"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>Verified</span>
+        </div>
         <ol id="ledger" class="ledger"></ol>
+        <div id="ledger-empty" class="ledger-empty">
+          <svg viewBox="0 0 120 90" aria-hidden="true"><rect x="10" y="10" width="100" height="16" rx="8" /><rect x="10" y="37" width="78" height="16" rx="8" /><rect x="10" y="64" width="90" height="16" rx="8" /></svg>
+          <p>Evidence lands here as Saboot checks the line, the bill, the outage feed and the neighbours, while it talks.</p>
+        </div>
       </section>
     </main>
     <script src="/static/app.js"></script>

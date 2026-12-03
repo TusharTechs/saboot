@@ -3,21 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#07110e" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2319b892'/%3E%3Cpath d='M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <title>Saboot · Insights</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
+    <div class="aurora" aria-hidden="true"></div>
     <header class="top">
-      <div class="brand">
-        <span class="mark" aria-hidden="true">स</span>
-        <div>
-          <h1>Insights &amp; ROI</h1>
-          <p>What callers needed this week, what it cost, and what it saved.</p>
-        </div>
-      </div>
-      <a class="link" href="/dispatcher">Dispatcher console</a>
+      <a class="brand" href="/" aria-label="Saboot home">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8" /></svg></span>
+        <span class="wordmark"><strong>Saboot</strong><small>Insights &amp; ROI</small></span>
+      </a>
+      <nav class="nav" aria-label="Views"><a href="/">Caller</a><a href="/dispatcher">Dispatcher</a><a href="/insights" aria-current="page">Insights</a></nav>
+      <span class="live-pill"><i></i>Measured, not estimated</span>
     </header>
     <main class="insights">
       <p id="basis" class="ledger-sub">Loading…</p>

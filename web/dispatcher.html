@@ -3,21 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#07110e" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2319b892'/%3E%3Cpath d='M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <title>Saboot · Dispatcher</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
+    <div class="aurora" aria-hidden="true"></div>
     <header class="top">
-      <div class="brand">
-        <span class="mark" aria-hidden="true">स</span>
-        <div>
-          <h1>Dispatcher console</h1>
-          <p>No technician leaves without evidence and your approval.</p>
-        </div>
-      </div>
-      <a class="link" href="/insights">Insights &amp; ROI</a>
+      <a class="brand" href="/" aria-label="Saboot home">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M14 34c4 0 5-12 9-12s5 20 9 20 5-16 9-16 5 8 9 8" /></svg></span>
+        <span class="wordmark"><strong>Saboot</strong><small>Dispatcher &amp; NOC console</small></span>
+      </a>
+      <nav class="nav" aria-label="Views"><a href="/">Caller</a><a href="/dispatcher" aria-current="page">Dispatcher</a><a href="/insights">Insights</a></nav>
+      <span class="live-pill"><i></i>Human approval required</span>
     </header>
     <main class="layout ops-layout">
       <section class="panel">
@@ -65,7 +66,7 @@
           const head = el("div", "case-head");
           head.append(el("strong", "", c.id), el("span", "", `${c.customer_id || "unidentified"}${c.live ? " · on call now" : ""}`), el("span", `pill ${c.status}`, (c.status || "").replace("_", " ")));
           card.append(head);
-          if (c.verdict) card.append(el("div", "", `Verdict: ${c.verdict.fault_class.replaceAll("_", " ")} (${c.verdict.confidence}) · ${c.verdict.next_step}`));
+          if (c.verdict) card.append(el("div", "", `Verdict: ${c.verdict.fault_class.replaceAll("_", " ")} (${c.verdict.confidence})${c.verdict.next_step ? " · " + c.verdict.next_step : ""}`));
           if (c.dispatch) card.append(el("div", "", `Visit request: ${c.dispatch.summary}`));
           if (c.handoff) card.append(el("div", "handoff", `Needs a person (${c.handoff.reason.replaceAll("_", " ")}${c.handoff.mood ? ", caller " + c.handoff.mood : ""}): ${c.handoff.summary}`));
           if (c.language) card.append(el("div", "src", `Language: ${c.language}`));
