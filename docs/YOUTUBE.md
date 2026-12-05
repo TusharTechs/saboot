@@ -42,11 +42,11 @@ How it works
 • Agents propose, people decide. A Network Ops agent and a Dispatch agent (Agent Development Kit, A2A) do the paperwork. A named person declares the outage or approves the visit, and staff talk to the same agents inside Gemini Enterprise.
 • Agent Engine Memory Bank remembers callers. Agent Platform Search grounds answers in the SOPs. It runs on Cloud Run and Firestore.
 
-Measured on 36 test calls (Gemini TTS callers in a quiet room and with a TV at 10 and 5 dB SNR):
-• 32 of 36 ended on the right verdict and the right action
+Measured on 39 test calls (Gemini TTS callers in a quiet room and with a TV at 10 and 5 dB SNR):
+• 26 of 26 right verdict and action in a quiet room and with the TV at 10 dB; 7 of 13 with the TV almost as loud as the caller
 • 0 unneeded technician visits
-• median reply 2.0 s in a quiet room, 2.6 s with the TV on
-• ₹4.84 per resolved call, from the Live API's token counts
+• median reply 1.8 s in a quiet room, 2.8 s with the TV on
+• ₹3.87 per resolved call, from the Live API's token counts (context compaction cut 14% off)
 
 About this video:
 • The calls were recorded in real time against the deployed app.

@@ -95,7 +95,9 @@ def tool_names(stage: str) -> tuple[str, ...]:
     return ALWAYS + TOOLS[stage]
 
 
-COMPACT = ENABLED and os.environ.get("SABOOT_COMPACT", "0") == "1"
+# Compaction: keep about the last minute of the conversation and put the case facts in the card instead. On by default
+# since the 5 Dec 2026 A/B (39 calls each way): 33/39 right vs 34/39 off, 14% cheaper per call, 27% less input audio.
+COMPACT = ENABLED and os.environ.get("SABOOT_COMPACT", "1") == "1"
 
 
 def prompt(stage: str, facts: str = "") -> str:

@@ -73,14 +73,20 @@ in a dozen ways and languages, usually with the TV on.
    - **Barge-in** stops the agent within about a second.
    - **Caller ID** spares the caller from reading out a 10-digit ID over a noisy line.
    - Devanagari transcripts are shown in Hinglish, so the conversation panel reads one way.
-5. **Measured, not claimed.** A voice eval streams Gemini TTS callers into the app as live microphone audio: 12
+5. **Measured, not claimed.** A voice eval streams Gemini TTS callers into the app as live microphone audio: 13
    scenarios in 3 rooms (quiet, TV at 10 dB, TV at 5 dB).
-   - **32 of 36 calls ended on the right verdict and the right action, with 0 unneeded technician visits.**
-   - Median reply time was **2.0 s** in a quiet room and **2.6 s** with the TV on.
-   - Cost was **₹4.84 per resolved call**, computed from the Live API's token counts.
-6. **Engineered for cost.** The agent carries a small base prompt and one card for its current stage, with only
-   that stage's tools. Code swaps the card mid-call with `send_context_update`. Together with batched tool replies,
-   this cut the text the model re-reads on a call by **42%**.
+   - **In a quiet room and with the TV at 10 dB, all 26 calls ended on the right verdict and the right action.**
+     With the TV almost as loud as the caller (5 dB) it was 7 of 13. There were **0 unneeded technician visits** in
+     any room.
+   - Median reply time was **1.8 s** in a quiet room and **2.8 s** with the TV on.
+   - Cost was **₹3.87 per resolved call** in a quiet room and **₹4.50** with the TV on, computed from the Live API's
+     token counts.
+6. **Engineered for cost.**
+   - The agent carries a small base prompt and one card for its current stage, with only that stage's tools. Code
+     swaps the card mid-call with `send_context_update`. Together with batched tool replies, this cut the text the
+     model re-reads on a call by **42%**.
+   - Context compaction keeps about the last minute of the conversation and puts the case facts in the card. In an
+     A/B on the same day it cut **14%** off the cost of a call.
 7. **Speaks first when the network does.** After a loss-of-signal alarm or a human's decision, the agent speaks
    within a median 0.82–0.88 s, unprompted. An outage declared by the NOC is relayed to every caller in that area
    who is already on the line.
@@ -183,6 +189,9 @@ sequenceDiagram
 - Code switches the card from the verdict with `send_context_update`.
 - Measured effect: **42%** less text re-read per call (model turns 19 → 14), and cost per call from ₹4.99 to ₹3.81
   on the same scenario.
+- **Compaction** (on by default, `SABOOT_COMPACT`): the Live session keeps a sliding window of about the last
+  minute, and code writes the case so far (caller, language, verdict, actions taken) into the card, so nothing the
+  call depends on is lost. Each model turn then re-reads 27% less input audio (see the A/B under Results).
 
 ### Back-office agents and Gemini Enterprise ([`ops/`](ops), [`scripts/register_gemini_enterprise.py`](scripts/register_gemini_enterprise.py))
 - **Network Ops** and **Dispatch** are ADK `LlmAgent`s on Gemini 4 Hydrogen, served with the A2A SDK from a
@@ -224,53 +233,79 @@ sequenceDiagram
 ## Results
 
 The voice eval streams Gemini TTS callers into the app as live 16 kHz audio, exactly like the browser. A TV and pink
-noise are mixed under the caller at a set SNR, plus a pressure-cooker whistle. 12 scenarios × 3 rooms, one run per
-cell, 30 November 2026, `gemini-3.8-live`. Raw results are in [`eval/results/voice.json`](eval/results/voice.json).
+noise are mixed under the caller at a set SNR, plus a pressure-cooker whistle. 13 scenarios × 3 rooms, one run per
+cell, 5 December 2026, `gemini-3.8-live`, with the deployed settings (compaction on). Raw results are in
+[`eval/results/voice.json`](eval/results/voice.json).
 
-**32 of 36 calls ended on the right verdict and the right action, with no unneeded technician visit in any room.**
+**Quiet room and TV at 10 dB: 26 of 26 calls ended on the right verdict and the right action. TV at 5 dB: 7 of 13.
+No unneeded technician visit in any room.**
 
 | | Quiet room | TV, 10 dB SNR | TV, 5 dB SNR |
 |---|---|---|---|
-| Right verdict | 12/12 | 12/12 | 10/12 |
-| Right action taken | 11/12 | 12/12 | 9/12 |
+| Right verdict | 13/13 | 13/13 | 9/13 |
+| Right action taken | 13/13 | 13/13 | 7/13 |
 | Unneeded technician visits | 0 | 0 | 0 |
 | Closed without the action | 0 | 0 | 0 |
-| Caller identified from speech | 12/12 | 12/12 | 10/12 |
-| Reply time p50 / p95 | 2.04 s / 4.13 s | 2.62 s / 6.02 s | 2.72 s / 5.26 s |
-| Alarm or approval → agent speaks (median) | 0.82 s | 0.88 s | 0.85 s |
-| Barge-in: agent stopped | (none in script) | 1/1 in 1.02 s | 1/1 in 2.92 s |
-| ₹ per call / per minute | ₹4.44 / ₹3.35 | ₹5.22 / ₹3.83 | ₹6.55 / ₹4.07 |
-| ₹ per resolved call | ₹4.84 | ₹5.22 | ₹8.73 |
+| Caller identified from speech | 13/13 | 13/13 | 9/13 |
+| Reply time p50 / p95 | 1.81 s / 4.92 s | 2.83 s / 4.53 s | 2.59 s / 4.51 s |
+| Alarm or approval → agent speaks (median) | 0.80 s | 0.83 s | 0.83 s |
+| Barge-in: agent stopped | (none in script) | 1/1 in 1.00 s | 0/1 |
+| ₹ per call / per minute | ₹3.87 / ₹2.90 | ₹4.50 / ₹3.31 | ₹5.14 / ₹3.30 |
+| ₹ per resolved call | ₹3.87 | ₹4.50 | ₹9.55 |
 
 | Scenario | Quiet room | TV, 10 dB SNR | TV, 5 dB SNR |
 |---|---|---|---|
-| billing | ✅ ₹4.47 | ✅ ₹5.34 | ✅ ₹6.11 |
-| fibre | ✅ ₹4.62 | ✅ ₹4.38 | ❌ ₹9.44 |
-| unplug | ✅ ₹6.84 | ✅ ₹6.34 | ✅ ₹7.26 |
-| camera | ✅ ₹5.91 | ✅ ₹8.50 | ✅ ₹6.37 |
-| outage | ✅ ₹3.01 | ✅ ₹3.90 | ✅ ₹5.41 |
-| callerid | ✅ ₹4.37 | ✅ ₹4.71 | ✅ ₹4.21 |
-| dispute | ✅ ₹4.15 | ✅ ₹4.64 | ❌ ₹6.49 |
-| undo | ❌ ₹6.09 | ✅ ₹9.02 | ✅ ₹7.73 |
-| handoff | ✅ ₹3.36 | ✅ ₹3.93 | ✅ ₹6.36 |
-| building | ✅ ₹3.30 | ✅ ₹3.28 | ✅ ₹5.99 |
-| repeat | ✅ ₹4.51 | ✅ ₹4.79 | ❌ ₹8.55 |
-| tamil | ✅ ₹2.63 | ✅ ₹3.85 | ✅ ₹4.65 |
+| billing | ✅ ₹4.53 | ✅ ₹5.37 | ✅ ₹4.53 |
+| fibre | ✅ ₹3.25 | ✅ ₹4.60 | ❌ ₹7.29 |
+| unplug | ✅ ₹5.98 | ✅ ₹5.45 | ❌ ₹4.92 |
+| camera | ✅ ₹4.46 | ✅ ₹6.27 | ✅ ₹5.73 |
+| outage | ✅ ₹2.11 | ✅ ₹2.12 | ❌ ₹2.91 |
+| callerid | ✅ ₹4.01 | ✅ ₹5.42 | ✅ ₹3.25 |
+| dispute | ✅ ₹3.67 | ✅ ₹5.68 | ❌ ₹4.79 |
+| undo | ✅ ₹4.96 | ✅ ₹5.12 | ❌ ₹5.40 |
+| handoff | ✅ ₹3.40 | ✅ ₹3.05 | ✅ ₹4.69 |
+| building | ✅ ₹2.79 | ✅ ₹3.72 | ✅ ₹4.24 |
+| repeat | ✅ ₹3.48 | ✅ ₹3.85 | ❌ ₹8.22 |
+| tamil | ✅ ₹2.67 | ✅ ₹3.10 | ✅ ₹5.29 |
+| telugu | ✅ ₹4.98 | ✅ ₹4.79 | ✅ ₹5.63 |
 
-**What the misses were:**
-- **Quiet room, undo:** the agent asked for the cancel confirmation twice, and the scripted caller only says yes
-  once. The read-back gate errs strict on purpose.
-- **5 dB (the TV almost as loud as the caller):**
-  - fibre and repeat never got the customer number ("633042291 | 1", "03991");
-  - dispute lost the read-back to the noise.
+**What the misses were (all at 5 dB, where the TV is almost as loud as the caller):**
+- **fibre, outage, undo, repeat:** the customer number never came through. The TV news was transcribed in its place
+  ("Aaj ki taaza khabar"), so the agent kept asking and nothing was changed for an unverified caller.
+- **unplug:** the caller's "it works now" was lost, so the case wasn't closed as fixed on the call.
+- **dispute:** the caller's "haan" to the read-back was lost, so no request was raised.
 
-  Caller ID (the `callerid` row) avoids reading numbers out at all and passed in every room.
+Caller ID (the `callerid` row) avoids reading numbers out at all and passed in every room.
+
+**Cost A/B: compaction on vs off.** We ran all 39 calls twice on the same day, once with compaction off
+([`voice_compaction_off.json`](eval/results/voice_compaction_off.json)):
+
+| | Compaction off | Compaction on (deployed) |
+|---|---|---|
+| Right verdict and action, all rooms | 34/39 | 33/39 |
+| Quiet room + TV at 10 dB | 24/26 | **26/26** |
+| TV at 5 dB | 10/13 | 7/13 |
+| Unneeded technician visits | 0 | 0 |
+| ₹ per call | ₹5.22 | **₹4.50 (−14%)** |
+| ₹ per minute | ₹3.74 | **₹3.18 (−15%)** |
+| Input audio tokens per call | 9,370 | **6,875 (−27%)** |
+| Reply time p50 | 2.55 s | 2.62 s |
+
+- Most of the saving is input audio: each model turn re-reads less of the call.
+- Accuracy is the same within the run-to-run noise of one run per cell.
+  - At 5 dB both versions mostly lose the spoken customer number to the TV.
+  - Compaction was better at 10 dB and worse at 5 dB.
+- Two other ideas didn't help:
+  - Pausing the audio stream during silence gave no saving and slower replies.
+  - A tighter compaction window (2,500 tokens) reached ₹2.02 a minute but got 19 of 26 right, because the agent
+    forgot the caller's "haan".
 
 **Cost:**
-- ₹4.84 per resolved call in a quiet room and ₹5.22 with a TV on.
+- ₹3.87 per resolved call in a quiet room and ₹4.50 with a TV on.
 - That compares with ₹1,000+ for a technician visit, or ₹40–120 for a contact handled by a person.
-- Per minute (₹3.35–4.07) it's still above the ₹1–2 Indian voice deployments aim for, because every model turn
-  re-reads the conversation. That's the next thing to work on; compaction is built in (`SABOOT_COMPACT=1`).
+- Per minute (₹2.90–3.31) it's still above the ₹1–2 Indian voice deployments aim for.
+  - About 1,600 tokens of prompt card and tool definitions are re-read on every turn.
+  - Trimming that text and taking fewer model turns per call are the next steps.
 
 **Unit tests:** 101 hermetic tests (`pytest`) cover the rules, the ledger, the read-back gate, the noise gate, tool
 batching, A2A bridging, caller ID, language detection, transliteration, cost and insights. They need no cloud access.

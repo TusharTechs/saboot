@@ -89,7 +89,7 @@ agents answer in the console's **Ask an agent** box, over the same A2A endpoint.
   - 25–30% of truck rolls are cancellation candidates ([OnProcess via IQPC](https://www.iqpc.com/media/1004850/61779.pdf)).
   - India has about 48 M wireline lines plus 12 M 5G fixed-wireless homes, growing ~30% a year (TRAI, 2026).
 - **Measured economics:**
-  - Model cost: ₹4.84 per resolved call in a quiet room, ₹5.22 with a TV on.
+  - Model cost: ₹3.87 per resolved call in a quiet room, ₹4.50 with a TV on (5 Dec 2026 eval, deployed settings).
   - Compare ₹1,000+ per technician visit and ₹40–120 per contact handled by a person.
   - Suggested pricing is per resolved call, for example ₹15. The numbers are in [SUBMISSION.md](SUBMISSION.md#commercial-viability).
 - **Adoption path:**
@@ -129,8 +129,10 @@ agents answer in the console's **Ask an agent** box, over the same A2A endpoint.
   - an interim answer while a human decides;
   - reply time measured on the server.
 - **Measured quality:**
-  - 32 of 36 eval calls ended right, with 0 unneeded visits across quiet, TV at 10 dB and TV at 5 dB.
-  - Median reply was 2.0 s quiet and 2.6 s with a TV.
+  - 26 of 26 eval calls ended right in a quiet room and with a TV at 10 dB. With the TV almost as loud as the
+    caller (5 dB) it was 7 of 13. There were 0 unneeded visits in any room.
+  - Median reply was 1.8 s quiet and 2.8 s with a TV.
+  - A same-day A/B shows that context compaction made calls 14% cheaper at the same accuracy (README, Results).
   - **101 hermetic unit tests.**
 - **Honest UI:** every number on screen is measured (reply time, ₹ cost), and every claim the agent makes is in the
   ledger with its source.
@@ -187,12 +189,15 @@ and includes the demo video.
   - LineOne Fibre, its customers, SOPs and history are fictional.
   - The callers in the eval and the video are voiced by Gemini TTS, and the video narration is Google Cloud TTS.
   - The backend systems are mocks with realistic behaviour; nothing is scripted in the agent.
-- **Cost per minute** (₹3.35–4.07 measured) is above the ₹1–2 Indian voice deployments aim for. Per resolved call
-  it's already far below a visit or a human contact. Next steps are compaction (built in, `SABOOT_COMPACT=1`) and
-  more caching.
+- **Cost per minute** (₹2.90–3.31 measured) is above the ₹1–2 Indian voice deployments aim for.
+  - Per resolved call it's already far below a visit or a human contact.
+  - Compaction (now on by default) took 14% off. A tighter window reached ₹2 a minute, but the agent started
+    forgetting the caller's "haan".
+  - What's left is mostly the prompt card and tool definitions re-read on every turn, so trimming that comes next.
 - **Insights demo week:** the Insights page mixes a seeded synthetic week (98 cases) with live demo calls. The seeded
   cases carry illustrative costs. Measured costs are the ones in the eval table.
-- **At 5 dB SNR** (a TV almost as loud as the caller), spoken IDs fail. Caller ID solves this and passed in every room.
+- **At 5 dB SNR** (a TV almost as loud as the caller), spoken IDs fail: 4 of the 6 misses were a customer number the
+  TV drowned out. Caller ID solves this and passed in every room.
 - **Gemini Enterprise** can't be opened by judges (author's tenant). The video, screenshot and registration script
   show it, and the same agents answer in the console.
 
@@ -226,9 +231,10 @@ call.
 - per-tenant SOPs in Agent Platform Search.
 
 **Latency?**
-Median reply 2.0 s quiet and 2.6 s with a TV, measured end to end through Cloud Run. The agent starts talking
+Median reply 1.8 s quiet and 2.8 s with a TV, measured end to end through Cloud Run. The agent starts talking
 ("checking your line") while the tools run.
 
 **Cost?**
-₹4.84 per resolved call (measured), against ₹1,000+ for a visit. Per minute it's ₹3.35–4.07, still above the Indian
-₹1–2 target, and that's the next optimisation.
+₹3.87 per resolved call in a quiet room (measured), against ₹1,000+ for a visit. Compaction took 14% off in a
+same-day A/B. Per minute it's ₹2.90–3.31, still above the Indian ₹1–2 target. Trimming the text re-read on every
+turn is the next step.

@@ -48,8 +48,8 @@ fault in a dozen ways and languages.
 ## Commercial viability
 | | Value | Source |
 |---|---|---|
-| Model cost per resolved call | ₹4.84 quiet room, ₹5.22 with a TV on | *measured* (Live API token counts × list price) |
-| Model cost per minute | ₹3.35–4.07 | *measured* |
+| Model cost per resolved call | ₹3.87 quiet room, ₹4.50 with a TV on | *measured* (Live API token counts × list price) |
+| Model cost per minute | ₹2.90–3.31 (14% lower with compaction, same-day A/B) | *measured* |
 | Typical AI voice agent price in India | ₹3–6 per minute (range ₹2–12) | [Caller.Digital](https://caller.digital/voice-ai-pricing-india) |
 | Human agent, fully loaded | ₹25–55 per minute; ₹40–120 per resolved contact | [Edesy](https://edesy.in/blog/ai-vs-human-call-center-cost-comparison-india-2026.md), [Caller.Digital](https://caller.digital/blog/ai-voice-agent-vs-human-india-cost-roi) |
 | Technician visit | ₹1,000+ per visit (US benchmarks $600–1,000) | *assumption* / [RouteThis](https://blog.routethis.com/reducing-unnecessary-truck-rolls/) |
@@ -68,14 +68,15 @@ technician" calls that Saboot closes save about ₹2.5 lakh).
 | Real backend action | Reactivation raised / cancelled, outage proposal filed over A2A, technician booked |
 | Human oversight and hand-off | Dispatcher approval and NOC declaration mid-call; hand-off to a specialist |
 | Channel readiness | Web app and a phone line (Twilio bridge into the same pipeline, caller ID from the call) |
-| Visible latency | Reply-time meter on every turn (median 2.0 s quiet, 2.6 s with a TV, *measured*) |
+| Visible latency | Reply-time meter on every turn (median 1.8 s quiet, 2.8 s with a TV, *measured*) |
 | Measurable ROI | Call-cost meter per call; Insights & ROI page |
 | Bonus: insights / recurring themes | Rule-flagged clusters + Gemini-written themes with actions |
 
-## Results (voice eval, 30 Nov 2026)
-12 scenarios × quiet room / TV at 10 dB / TV at 5 dB, with Gemini TTS callers streamed as live microphone audio:
-**32 of 36 calls ended on the right verdict and action, 0 unneeded technician visits in any room.** Full tables in
-the README.
+## Results (voice eval, 5 Dec 2026, deployed settings)
+13 scenarios × quiet room / TV at 10 dB / TV at 5 dB, with Gemini TTS callers streamed as live microphone audio:
+**26 of 26 calls ended on the right verdict and action in a quiet room and with the TV at 10 dB, and 7 of 13 with the
+TV at 5 dB, where the TV drowns out spoken customer numbers (caller ID avoids this). 0 unneeded technician visits in
+any room.** A same-day A/B shows that context compaction cut the cost per call by 14% at the same accuracy. Full tables in the README.
 
 ## Google Cloud and Gemini used
 Gemini Enterprise (the staff app, with Saboot's agents registered over A2A), Gemini Live API (native audio, NON_BLOCKING tools, `send_context_update` prompt cards, session resumption, context

@@ -88,7 +88,7 @@ def test_stage_changes_swap_the_card_mid_call(monkeypatch):
 
     c = asyncio.run(go())
     assert c.stage == "billing"
-    assert [u.endswith(cards.CARDS[s]) for u, s in zip(updates, ("diagnose", "billing"))] == [True, True]
+    assert [cards.CARDS[s] in u for u, s in zip(updates, ("diagnose", "billing"))] == [True, True]  # compacted: facts follow the card
     assert [e["stage"] for e in events if e["type"] == "stage"] == ["diagnose", "billing"]
     assert ledger.get(c.case_id)["stage"] == "billing"
 

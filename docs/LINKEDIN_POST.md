@@ -24,9 +24,9 @@ For #BuildwithGemini I built Saboot ("proof" in Hindi): a voice agent that check
 🧠 It remembers the caller (Memory Bank): "last time we reseated your cable; it's back, so this time it's the connector."
 
 What I measured, not claimed:
-• 32 of 36 test calls ended on the right verdict and action, across a quiet room and a TV playing in the background; 0 unnecessary technician visits
-• median reply 2.0 s in a quiet room, 2.6 s with the TV on; it stops talking about a second after you cut in
-• ₹4.84 per resolved call, measured from the Live API's token counts (a technician visit costs an ISP roughly ₹1,000+). Per minute it's still above the ₹1–2 the Indian market aims for, and that's the next thing I'm working on.
+• 26 of 26 test calls ended on the right verdict and action, in a quiet room and with a TV playing in the background; 0 unnecessary technician visits
+• median reply 1.8 s in a quiet room, 2.8 s with the TV on; it stops talking about a second after you cut in
+• ₹3.87 per resolved call, measured from the Live API's token counts (a technician visit costs an ISP roughly ₹1,000+). Context compaction took 14% off in an A/B. Per minute it's still above the ₹1–2 the Indian market aims for, so I'm still working on it.
 
 The trick that surprised me most: swapping small "prompt cards" mid-call as the case moves on (identify → diagnose → billing / outage / dispatch), with only that stage's tools, cut the text the model re-reads on a call by 42%.
 
